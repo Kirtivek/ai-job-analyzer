@@ -1,0 +1,10 @@
+{
+  "name": "ai-job-analyzer",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "node dev.mjs",
+    "client": "npm --prefix client run dev -- --host 127.0.0.1 --port 5173",
+    "server": "node server/index.js"
+  }
+}
