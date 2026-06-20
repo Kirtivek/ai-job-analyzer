@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
+import { City, Country, State } from "country-state-city";
+import { useTranslation } from "react-i18next";
 import { jsPDF } from "jspdf";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.mjs?url";
+import { supportedLanguages } from "./i18n";
 import "./App.css";
 
 const MINIMUM_CHARACTERS = 60;
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -18,22 +22,13 @@ const modes = [
   },
 ];
 
-const languageOptions = [
-  { id: "en", label: "English" },
-  { id: "es", label: "Español" },
-  { id: "fr", label: "Français" },
-  { id: "de", label: "Deutsch" },
-  { id: "it", label: "Italiano" },
-  { id: "pt", label: "Português" },
-  { id: "nl", label: "Nederlands" },
-  { id: "sv", label: "Svenska" },
-  { id: "pl", label: "Polski" },
-  { id: "tr", label: "Türkçe" },
-  { id: "hi", label: "हिन्दी" },
-  { id: "zh", label: "中文" },
-  { id: "ja", label: "日本語" },
-  { id: "ko", label: "한국어" },
-  { id: "ar", label: "العربية" },
+const languageOptions = supportedLanguages;
+
+const workPreferenceOptions = [
+  { id: "remote", value: "Remote", labelKey: "preferenceRemote", hintKey: "preferenceRemoteHint" },
+  { id: "hybrid", value: "Hybrid", labelKey: "preferenceHybrid", hintKey: "preferenceHybridHint" },
+  { id: "onsite", value: "On-site", labelKey: "preferenceOnsite", hintKey: "preferenceOnsiteHint" },
+  { id: "flexible", value: "Flexible hours", labelKey: "preferenceFlexible", hintKey: "preferenceFlexibleHint" },
 ];
 
 const uiTranslations = {
@@ -59,12 +54,31 @@ const uiTranslations = {
     addMaterials: "Add your materials",
     step3: "Step 3",
     jobSearchPreferences: "Job search preferences",
-    targetLocation: "Target location",
-    targetLocationHint: "Type a country, state, province, or major city.",
-    targetLocationPlaceholder: "Example: Berlin, Remote, New York hybrid...",
+    targetLocation: "Job location",
+    targetLocationHint: "Which city are you looking for a job in? Select one city from the suggestions.",
+    targetLocationPlaceholder: "Search city, e.g. Frankfurt or Surat...",
     workPreferences: "Work preferences",
     workPreferencesHint: "Optional preferences such as remote, visa, salary, seniority, or industry.",
     workPreferencesPlaceholder: "Example: Remote SaaS roles, mid-level, frontend, visa sponsorship...",
+    preferenceRemote: "Remote",
+    preferenceRemoteHint: "Work from anywhere",
+    preferenceHybrid: "Hybrid",
+    preferenceHybridHint: "Office plus home",
+    preferenceOnsite: "On-site",
+    preferenceOnsiteHint: "Office-based roles",
+    preferenceFullTime: "Full-time",
+    preferenceFullTimeHint: "Permanent schedule",
+    preferencePartTime: "Part-time",
+    preferencePartTimeHint: "Reduced hours",
+    preferenceContract: "Contract",
+    preferenceContractHint: "Project-based work",
+    preferenceVisa: "Visa sponsorship",
+    preferenceVisaHint: "Employer support",
+    preferenceFlexible: "Flexible hours",
+    preferenceFlexibleHint: "Adaptable schedule",
+    preferenceCustomLabel: "Add details",
+    preferenceCustomPlaceholder: "Add salary, seniority, industry, or other preferences...",
+    preferenceSelected: "preferences selected",
     resumePdf: "Resume PDF",
     uploadResume: "Upload your resume",
     uploadResumeHint: "Use a text-based PDF so the analyzer can read your experience clearly.",
@@ -89,12 +103,12 @@ const uiTranslations = {
     clear: "Clear",
     optionalContext: "Optional context",
     readyGenerate: "Ready to generate your report",
-    requiredMaterials: "Resume PDF and job description are required",
+    requiredMaterials: "Resume PDF, job description, and job location are required",
     resultsOpen: "Results open on a dedicated page with a professional PDF report.",
     analyzing: "Analyzing...",
     analyzeResume: "Analyze Resume",
     readiness: "Readiness",
-    unlockResults: "Upload a readable PDF resume and add the job description to unlock the results page.",
+    unlockResults: "Upload a readable PDF resume, add the job description, and select a city to unlock the results page.",
     quickActions: "Quick actions",
     clearAll: "Clear All",
     reportIncludes: "Report includes",
@@ -110,7 +124,7 @@ const uiTranslations = {
     resumeOptimization: "Resume optimization",
     improveQuestion: "Would you like us to improve your resume based on the analysis?",
     improveBody:
-      "We scan the full uploaded resume, preserve the visual source as closely as possible, and rewrite relevant text sections for the target role without inventing experience.",
+      "We modify a copy of your uploaded resume directly, preserving the same design, spacing, colors, and structure while improving only truthful text content.",
     preparingPreview: "Preparing Preview...",
     changeResume: "Change My Resume",
     modifiedPreview: "Modified resume preview",
@@ -121,7 +135,7 @@ const uiTranslations = {
     textChanges: "Text changes",
     applied: "Applied",
     recommended: "Recommended",
-    downloadModifiedResume: "Download Modified Resume",
+    downloadModifiedResume: "Download Resume",
     discardChanges: "Discard Changes",
     resumeSource: "Resume source",
     uploadedPdf: "Uploaded PDF",
@@ -141,6 +155,49 @@ const uiTranslations = {
     runAnalysis: "Run an analysis first.",
     emptyResultsBody: "Upload your resume PDF and job description on the analyzer page, then your results will appear here.",
     backToAnalyzer: "Back to Analyzer",
+    dashboard: "Dashboard",
+    resumeBuilder: "Resume Builder",
+    analytics: "Analytics",
+    savedReports: "Saved Reports",
+    savedReportsBody: "Downloadable analysis reports will appear here after report persistence is connected.",
+    optimizedResume: "Resume Improvement Plan",
+    modifiedOriginalResume: "Resume Improvement Plan",
+    originalResume: "Original Resume",
+    selectTemplate: "Select an ATS-friendly template",
+    downloadPdf: "Download PDF",
+    downloadDocx: "Download DOCX",
+    downloadTxt: "Download TXT",
+    buildOptimizedResume: "View Resume Improvement Plan",
+    buildCustomizedResume: "View Resume Improvement Plan",
+    resumeImprovementPlan: "Resume Improvement Plan",
+    improvementPlanIntro: "Review section-wise recommendations beside your original resume. This step does not modify or download your resume.",
+    customizedResumeIntro: "Review exactly what should change before creating a customized resume.",
+    customizedRecommendations: "Recommended changes",
+    sectionWiseChanges: "Section-wise changes",
+    closeImprovementPlan: "Back to Results",
+    noImprovementRecommendations: "No specific resume improvements were found for this job description yet.",
+    improvementPlanReady: "Resume improvement plan is ready beside your original resume.",
+    backToRecommendations: "Back to Recommendations",
+    preserveOriginalLayout: "Same uploaded resume design preserved",
+    appliedTextEdits: "text edits applied inside the original resume",
+    modifiedResumeReady: "Resume preview is ready.",
+    noSafePdfEdits: "I could not safely place text edits in this PDF. The original resume is unchanged.",
+    downloadPdfOnly: "Download PDF",
+    currentText: "Current text",
+    currentIssue: "Current problem",
+    recommendedChange: "Recommended replacement",
+    improvedVersion: "Recommended replacement",
+    reason: "Why This Helps",
+    priority: "Priority",
+    selectedRecommendations: "selected recommendations",
+    editOptimizedResume: "Edit optimized resume before download",
+    locationSearchPlaceholder: "Search city, e.g. Frankfurt or Surat...",
+    locationSearchHint: "Use arrow keys, Enter, and Escape to choose a city.",
+    locationTooShort: "Type at least 2 characters to search worldwide cities.",
+    locationLoading: "Searching locations...",
+    locationError: "Location search failed. Try again.",
+    locationRequired: "Select the job city from the location suggestions.",
+    noJobsForLocation: "No matching jobs found in this location. Try nearby cities or remote jobs.",
   },
   es: {
     analyzer: "Analizador",
@@ -491,7 +548,7 @@ const compactUiTranslations = {
   ar: ["العربية", "المحلل", "النتائج", "اللغة", "حسّن مطابقة سيرتك الذاتية قبل التقديم.", "تنزيل تقرير PDF"],
 };
 
-function getUiCopy(language) {
+function getUiCopy(language, t) {
   const compact = compactUiTranslations[language];
   const compactPack = compact
     ? {
@@ -506,12 +563,118 @@ function getUiCopy(language) {
         smartJobRecommendations: language === "hi" ? "स्मार्ट नौकरी सुझाव" : uiTranslations.en.smartJobRecommendations,
       }
     : {};
-
-  return {
+  const legacyCopy = {
     ...uiTranslations.en,
     ...(uiTranslations[language] ?? {}),
     ...(uiTranslationAugments[language] ?? {}),
     ...compactPack,
+  };
+  const translationKeys = [
+    ...Object.keys(uiTranslations.en),
+    ...Object.keys(uiTranslations[language] ?? {}),
+    ...Object.keys(uiTranslationAugments[language] ?? {}),
+    ...Object.keys(compactPack),
+    "country",
+    "state",
+    "city",
+    "countryPlaceholder",
+    "statePlaceholder",
+    "cityPlaceholder",
+    "selectCountryFirst",
+    "selectStateFirst",
+    "noOptions",
+    "searchOptions",
+    "locationReady",
+    "selected",
+    "words",
+    "charactersRequired",
+    "dashboard",
+    "resumeBuilder",
+    "analytics",
+    "savedReports",
+    "savedReportsBody",
+    "optimizedResume",
+    "modifiedOriginalResume",
+    "originalResume",
+    "selectTemplate",
+    "downloadPdf",
+    "downloadDocx",
+    "downloadTxt",
+    "buildOptimizedResume",
+    "buildCustomizedResume",
+    "resumeImprovementPlan",
+    "improvementPlanIntro",
+    "customizedResumeIntro",
+    "customizedRecommendations",
+    "sectionWiseChanges",
+    "closeImprovementPlan",
+    "noImprovementRecommendations",
+    "improvementPlanReady",
+    "backToRecommendations",
+    "currentText",
+    "currentIssue",
+    "recommendedChange",
+    "improvedVersion",
+    "reason",
+    "priority",
+    "editOptimizedResume",
+    "preserveOriginalLayout",
+    "appliedTextEdits",
+    "modifiedResumeReady",
+    "noSafePdfEdits",
+    "downloadPdfOnly",
+    "locationSearchPlaceholder",
+    "locationSearchHint",
+    "locationTooShort",
+    "locationLoading",
+    "locationError",
+    "locationRequired",
+    "noJobsForLocation",
+    "preferenceRemote",
+    "preferenceRemoteHint",
+    "preferenceHybrid",
+    "preferenceHybridHint",
+    "preferenceOnsite",
+    "preferenceOnsiteHint",
+    "preferenceFullTime",
+    "preferenceFullTimeHint",
+    "preferencePartTime",
+    "preferencePartTimeHint",
+    "preferenceContract",
+    "preferenceContractHint",
+    "preferenceVisa",
+    "preferenceVisaHint",
+    "preferenceFlexible",
+    "preferenceFlexibleHint",
+    "preferenceCustomLabel",
+    "preferenceCustomPlaceholder",
+    "preferenceSelected",
+  ];
+  const translatedCopy = [...new Set(translationKeys)].reduce((nextCopy, key) => {
+    nextCopy[key] = t(`copy.${key}`, {
+      defaultValue: legacyCopy[key] ?? key,
+      lng: language,
+      fallbackLng: false,
+    });
+    return nextCopy;
+  }, {});
+
+  const baseCopy = {
+    ...legacyCopy,
+    ...translatedCopy,
+  };
+
+  return {
+    ...baseCopy,
+    formatWords: (count) => t("status.wordsExtracted", { count, defaultValue: `${count} words extracted`, fallbackLng: false }),
+    formatCharactersRequired: (count) =>
+      t("copy.charactersRequired", { count, defaultValue: `${count} / ${MINIMUM_CHARACTERS}+ characters`, fallbackLng: false }),
+    formatSampleAdded: (field) => t("status.sampleAdded", { field, defaultValue: `${field} sample added.`, fallbackLng: false }),
+    formatFieldCleared: (field) => t("status.fieldCleared", { field, defaultValue: `${field} cleared.`, fallbackLng: false }),
+    formatLocationSelected: (value) => t("status.locationSelected", { value, defaultValue: `${value} selected.`, fallbackLng: false }),
+    locationCleared: t("status.locationCleared", { defaultValue: "Location cleared.", fallbackLng: false }),
+    resumeGenerated: t("status.resumeGenerated", { defaultValue: "Optimized resume generated.", fallbackLng: false }),
+    downloadReady: t("status.downloadReady", { defaultValue: "Download ready.", fallbackLng: false }),
   };
 }
 
@@ -594,119 +757,50 @@ const reportLexicon = {
   },
 };
 
-function localizeReport(report, language) {
-  const lexicon = reportLexicon[language] ?? reportLexicon.en;
+function localizeReport(report, translator = "en") {
+  const isTranslator = typeof translator === "function";
+  const lexicon = isTranslator ? reportLexicon.en : reportLexicon[translator] ?? reportLexicon.en;
+  const translate = (key, defaultValue, values = {}) =>
+    isTranslator ? translator(key, { defaultValue, fallbackLng: false, ...values }) : defaultValue;
   const role = report.targetTitle ?? "target role";
   const gaps = (report.missingKeywords?.slice(0, 3) ?? []).join(", ") || "the target keywords";
   const focus = [...(report.matchedKeywords ?? []), ...(report.missingKeywords ?? [])].slice(0, 3).join(", ") || "the target requirements";
   const riskSignal = report.signals?.[2] ?? {};
+  const fallbackActions = lexicon.actions(gaps);
 
   return {
     ...report,
-    headline: lexicon.headline(role),
-    verdict: report.fitScore >= 78 ? lexicon.verdictHigh : lexicon.verdictLow,
+    headline: translate("report.headline", lexicon.headline(role), { role }),
+    verdict:
+      report.fitScore >= 78
+        ? translate("report.verdictHigh", lexicon.verdictHigh)
+        : translate("report.verdictLow", lexicon.verdictLow),
     signals: [
       {
         ...(report.signals?.[0] ?? {}),
-        title: lexicon.signals[0],
-        detail: lexicon.signalDetails[0](gaps),
+        title: translate("report.signalKeywords", lexicon.signals[0]),
+        detail: translate("report.signalKeywordsDetail", lexicon.signalDetails[0](gaps), { gaps }),
       },
       {
         ...(report.signals?.[1] ?? {}),
-        title: lexicon.signals[1],
-        detail: lexicon.signalDetails[1],
+        title: translate("report.signalImpact", lexicon.signals[1]),
+        detail: translate("report.signalImpactDetail", lexicon.signalDetails[1]),
       },
       {
         ...riskSignal,
-        title: `${riskSignal.confidence ?? "Medium"} ${lexicon.signals[2]}`,
-        detail: lexicon.signalDetails[2],
+        title: translate("report.signalRisk", `${riskSignal.confidence ?? "Medium"} ${lexicon.signals[2]}`),
+        detail: translate("report.signalRiskDetail", lexicon.signalDetails[2]),
       },
     ],
-    actions: lexicon.actions(gaps),
-    rewrite: lexicon.rewrite(role, focus),
+    actions: [
+      translate("report.actionProof", fallbackActions[0], { gaps }),
+      translate("report.actionKeywords", fallbackActions[1]),
+      translate("report.actionBullets", fallbackActions[2]),
+      translate("report.actionApply", fallbackActions[3]),
+    ],
+    rewrite: translate("report.rewrite", lexicon.rewrite(role, focus), { role, focus }),
   };
 }
-
-const locationOptions = [
-  "Remote",
-  "Hybrid",
-  "United States",
-  "Canada",
-  "United Kingdom",
-  "Germany",
-  "France",
-  "Spain",
-  "Italy",
-  "Netherlands",
-  "Sweden",
-  "Switzerland",
-  "Austria",
-  "India",
-  "Australia",
-  "Singapore",
-  "United Arab Emirates",
-  "California",
-  "Texas",
-  "New York",
-  "Florida",
-  "Washington",
-  "Ontario",
-  "Quebec",
-  "British Columbia",
-  "Alberta",
-  "England",
-  "Scotland",
-  "Bavaria",
-  "Berlin",
-  "Hesse",
-  "North Rhine-Westphalia",
-  "Ile-de-France",
-  "Catalonia",
-  "New South Wales",
-  "Victoria",
-  "Bangalore",
-  "Berlin",
-  "Boston",
-  "Bristol",
-  "Brussels",
-  "Calgary",
-  "Cambridge",
-  "Chicago",
-  "Cologne",
-  "Copenhagen",
-  "Delhi",
-  "Dubai",
-  "Dublin",
-  "Frankfurt",
-  "Hamburg",
-  "Hyderabad",
-  "London",
-  "Los Angeles",
-  "Madrid",
-  "Manchester",
-  "Melbourne",
-  "Mexico City",
-  "Miami",
-  "Montreal",
-  "Mumbai",
-  "Munich",
-  "New York",
-  "Paris",
-  "Pune",
-  "San Diego",
-  "San Francisco",
-  "San Jose",
-  "Seattle",
-  "Singapore",
-  "Stockholm",
-  "Sydney",
-  "Tokyo",
-  "Toronto",
-  "Vancouver",
-  "Vienna",
-  "Warsaw",
-  "Zurich",
-];
 
 const termCatalog = [
   { key: "react", label: "React", words: ["react"] },
@@ -771,16 +865,217 @@ function createStrongerRewrite({ targetTitle, strongestTerms, missingLabels, imp
   return `Supported ${title} priorities by applying ${focus}, clear ownership, reliable execution, and outcome-focused communication.`;
 }
 
+function buildResumeRecommendations({ resume = "", targetTitle = "target role", matchedLabels = [], missingLabels = [], impactReady = false, fitScore = 0 }) {
+  const lines = extractResumeLines(resume);
+  const roleKeywords = [...new Set([...matchedLabels, ...missingLabels])].filter(Boolean);
+  const keywordText = roleKeywords.slice(0, 5).join(", ") || "the most relevant job keywords";
+  const truthfulText = matchedLabels.slice(0, 4).join(", ") || "relevant experience";
+  const missingText = missingLabels.slice(0, 4).join(", ") || "clearer role-specific keywords";
+  const sectionHeadingPattern =
+    /^(summary|profile|professional summary|objective|work experience|experience|employment|professional experience|work history|education|academic history|academic background|projects|portfolio|skills|technical skills|core skills|technologies|certifications|certificates|licenses|training|additional information)$/i;
+  const isSectionHeading = (line = "") => sectionHeadingPattern.test(line.replace(/[:-]/g, " ").trim());
+  const isContactLine = (line = "") => /@|https?:|linkedin|github|phone|email|address|\+?\d[\d\s().-]{6,}/i.test(line);
+  const extractContactText = () => {
+    const email = lines.join(" ").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0] || "";
+    const directPhone = lines.find((line) => /\+?\d[\d\s().-]{6,}/i.test(line)) || "";
+    const phoneLabelIndex = lines.findIndex((line) => /^phone\b/i.test(line));
+    const phone = directPhone || (phoneLabelIndex >= 0 ? lines[phoneLabelIndex + 1] || "" : "");
+    const addressLine = lines.find((line) => /^address\b/i.test(line))?.replace(/^address\s*:?\s*/i, "");
+    return [
+      phone ? `Phone: ${normalizeTextForResume(phone.replace(/^phone\s*:?\s*/i, ""))}` : "",
+      email ? `Email: ${email}` : "",
+      addressLine ? `Location: ${normalizeTextForResume(addressLine)}` : "",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+  };
+  const uniqueLines = (items = []) => {
+    const seen = new Set();
+    return items.filter((line) => {
+      if (!line) return false;
+      const key = normalizeTextForResume(line).toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+  const sectionLines = (startPattern, stopPattern) => {
+    const startIndex = lines.findIndex((line) => startPattern.test(line.replace(/[:-]/g, " ").trim()));
+    if (startIndex < 0) return [];
+    const rest = lines.slice(startIndex + 1);
+    const stopIndex = rest.findIndex((line) => stopPattern.test(line.replace(/[:-]/g, " ").trim()));
+    return (stopIndex >= 0 ? rest.slice(0, stopIndex) : rest).filter((line) => !isSectionHeading(line));
+  };
+  const buildExperienceReplacement = (text = "") => {
+    if (/perform(ed)? testing|did testing|software testing|test/i.test(text)) {
+      return "Performed functional testing, identified software defects, and supported debugging to improve application reliability.";
+    }
+    if (/troubleshoot|bug|defect|software issue/i.test(text)) {
+      return "Resolved software defects and supported debugging to improve application stability.";
+    }
+    if (/code|develop|programming|application/i.test(text)) {
+      return "Developed and maintained clean application code while supporting reliable software functionality.";
+    }
+    return "";
+  };
+  const nameLine = lines.find((line) => line.length > 2 && line.length < 70 && !isContactLine(line) && !isSectionHeading(line));
+  const contactText = extractContactText();
+  const experienceSection = sectionLines(
+    /^(work experience|experience|employment|professional experience|work history)$/i,
+    /^(education|academic history|academic background|projects|portfolio|skills|technical skills|certifications|additional information)$/i,
+  );
+  const summaryLine =
+    lines.find((line) => line.length > 35 && line !== nameLine && !isContactLine(line) && !isSectionHeading(line) && !/university|college|bachelor|master|degree/i.test(line)) ||
+    lines.find((line) => line !== nameLine && !isSectionHeading(line) && /software|developer|engineer|analyst|designer|manager|professional/i.test(line));
+  const explicitSkillsLine = lines.find((line) => /^(technical skills|skills|core skills|technologies)\s*[:|-]/i.test(line));
+  const skillEvidenceLine = lines.find((line) => !isSectionHeading(line) && /\b(react|javascript|typescript|python|java|sql|testing|api|frontend|backend)\b/i.test(line));
+  const skillsLine = explicitSkillsLine || (matchedLabels.length ? `Detected truthful skills: ${matchedLabels.slice(0, 6).join(", ")}` : skillEvidenceLine || "");
+  const experiencePool = (experienceSection.length ? experienceSection : lines.filter((line) => !isContactLine(line) && !isSectionHeading(line) && line !== nameLine)).filter(
+    (line) =>
+      !/^(as an?|as a).*\bduties\b/i.test(line) &&
+      !/\b(company|gmbh|inc|llc|ltd)\b/i.test(line) &&
+      !(/\b(developer|engineer|analyst|designer|manager|intern|assistant|associate|tester|qa)\b/i.test(line) && /\b(19|20)\d{2}\b|\(|\)|present|current/i.test(line)),
+  );
+  const testingLine = experiencePool.find((line) => /testing|test/i.test(line));
+  const bugLine = experiencePool.find((line) => /bug|defect|troubleshoot|issue/i.test(line));
+  const codeLine = experiencePool.find((line) => /\bcode\b|develop|programming|application/i.test(line));
+  const experienceLines = uniqueLines([testingLine, bugLine, codeLine]).slice(0, 3);
+  const experienceText = experienceLines.join(" ");
+  const experienceReplacement = buildExperienceReplacement(experienceText);
+  const projectSection = sectionLines(
+    /^(projects|portfolio|personal projects)$/i,
+    /^(education|academic history|academic background|skills|technical skills|certifications|additional information|work experience|experience)$/i,
+  );
+  const projectLine =
+    projectSection.find((line) => /project|portfolio|\bbuilt\b|\bdeveloped\b|\bcreated\b|\bapplication\b/i.test(line)) ||
+    lines.find((line) => /project|portfolio/i.test(line) && !isSectionHeading(line));
+  const cleanProjectLine = projectLine && !/master|bachelor|university|college|degree|education|academic/i.test(projectLine) ? projectLine : "";
+  const educationLine = lines.find((line) => !isSectionHeading(line) && !/student at/i.test(line) && /university|college|bachelor|master|degree/i.test(line));
+  const certificationLine = lines.find((line) => !isSectionHeading(line) && /certification|certificate|license|training/i.test(line));
+  const makeCard = (card) => (card.currentText && card.improvedVersion ? card : null);
+
+  const recommendations = [
+    makeCard({
+      id: "personal-info-cleanup",
+      section: "Personal Information",
+      currentText: [nameLine, contactText].filter(Boolean).join(" | "),
+      currentIssue: "Contact details should be easy for recruiters to scan.",
+      recommendedChange: [nameLine, contactText].filter(Boolean).join(" | "),
+      improvedVersion: [nameLine, contactText].filter(Boolean).join(" | "),
+      reason: "Keeps truthful personal information intact while presenting it clearly in the final resume header.",
+      priority: "Low",
+    }),
+    makeCard({
+      id: "summary-role-alignment",
+      section: "Professional Summary",
+      currentText: summaryLine,
+      currentIssue:
+        missingLabels.length > matchedLabels.length
+          ? `The summary does not make the ${targetTitle} match obvious enough.`
+          : `The summary can connect the candidate's strongest evidence more directly to ${targetTitle}.`,
+      recommendedChange: `Rewrite the summary to mention ${targetTitle}, ${keywordText}, and the strongest truthful evidence already present in the resume.`,
+      improvedVersion: `${targetTitle} candidate with experience in ${truthfulText}, focused on reliable execution, clear ownership, and practical problem solving.`,
+      reason: "A recruiter should understand the role fit in the first few seconds of reading.",
+      priority: missingLabels.length ? "High" : "Medium",
+    }),
+    makeCard({
+      id: "skills-keyword-coverage",
+      section: "Skills",
+      currentText: skillsLine,
+      currentIssue: missingLabels.length ? `Missing or weak ATS keywords: ${missingText}.` : "Skills are relevant but can be grouped more cleanly.",
+      recommendedChange: `Add only truthful skills/tools from the resume background and job description, prioritizing ${keywordText}.`,
+      improvedVersion: `Skills: ${truthfulText}`,
+      reason: "ATS systems score exact skills more reliably when they appear in a dedicated skills section.",
+      priority: missingLabels.length >= 2 ? "High" : "Medium",
+    }),
+    makeCard({
+      id: "experience-proof",
+      section: "Experience",
+      currentText: experienceText,
+      currentIssue: impactReady ? "The experience is useful, but the impact can be clearer." : "The experience uses weak task wording instead of achievement-based wording.",
+      recommendedChange:
+        "Rewrite relevant bullets with action, tool/skill, scope, and truthful result. Keep employers, dates, and experience facts unchanged.",
+      improvedVersion: experienceReplacement,
+      reason: "Uses stronger action verbs and explains value without inventing companies, dates, metrics, or responsibilities.",
+      priority: "High",
+    }),
+    makeCard({
+      id: "projects-relevance",
+      section: "Projects",
+      currentText: cleanProjectLine,
+      currentIssue: "Project wording should explain what was built and why it matters for the target role.",
+      recommendedChange: cleanProjectLine ? `${cleanProjectLine.replace(/[.;]\s*$/, "")} - clarified with tools used, ownership, and target-role relevance.` : "",
+      improvedVersion: cleanProjectLine ? `${cleanProjectLine.replace(/[.;]\s*$/, "")} - clarified with tools used, ownership, and target-role relevance.` : "",
+      reason: "Projects can close skill gaps when work experience is limited, but they must stay truthful.",
+      priority: "Medium",
+    }),
+    makeCard({
+      id: "education-relevance",
+      section: "Education",
+      currentText: educationLine,
+      currentIssue: "Education should stay factual while highlighting only relevant academic context.",
+      recommendedChange: educationLine,
+      improvedVersion: educationLine,
+      reason: "Preserves degrees and institutions exactly while keeping the final resume concise.",
+      priority: fitScore >= 78 ? "Low" : "Medium",
+    }),
+    makeCard({
+      id: "certifications-relevance",
+      section: "Certifications / Additional Information",
+      currentText: certificationLine,
+      currentIssue: "Relevant credentials should be easy to find.",
+      recommendedChange: certificationLine,
+      improvedVersion: certificationLine,
+      reason: "Keeps real certifications visible without inventing credentials.",
+      priority: "Medium",
+    }),
+    makeCard({
+      id: "ats-keyword-balance",
+      section: "ATS Keywords",
+      currentText: skillsLine || summaryLine,
+      currentIssue:
+        missingLabels.length > 0
+          ? `The job description emphasizes ${missingText}, but the resume does not clearly support all of them yet.`
+          : "Keyword coverage is strong enough for light polishing.",
+      recommendedChange: missingLabels.length
+        ? `Place truthful keywords such as ${truthfulText} in the summary, skills, and relevant experience bullets. Keep unsupported keywords out of the final resume.`
+        : `Keep ${keywordText} visible in summary, skills, and experience.`,
+      improvedVersion: missingLabels.length
+        ? `Place truthful keywords such as ${truthfulText} in the summary, skills, and relevant experience bullets. Keep unsupported keywords out of the final resume.`
+        : `Keep ${keywordText} visible in summary, skills, and experience.`,
+      reason: "Balanced keyword placement helps ATS matching while keeping the resume credible for human reviewers.",
+      priority: missingLabels.length ? "High" : "Low",
+    }),
+  ].filter(Boolean);
+
+  if (fitScore >= 78 && missingLabels.length <= 1) {
+    return recommendations.map((item) =>
+      item.priority === "High"
+        ? {
+            ...item,
+            priority: "Medium",
+            currentIssue: `${item.currentIssue} Overall match is already strong, so this is a polishing improvement.`,
+          }
+        : item,
+    );
+  }
+
+  return recommendations;
+}
+
 function createReport({
   mode,
   resume,
   jobDescription,
   resumeFileName,
   targetLocation = "",
+  targetLocationObject = null,
   workPreferences = "",
 }) {
   const selectedMode = modes.find((item) => item.id === mode) ?? modes[0];
-  const resumeTerms = findTerms(resume);
+  const selectedLocation = normalizeSelectedJobLocation(targetLocationObject, targetLocation);
+  const cleanResume = sanitizeResumeText(resume);
+  const resumeTerms = findTerms(cleanResume);
   const jobTerms = findTerms(jobDescription);
   const jobTermKeys = new Set(jobTerms.map((term) => term.key));
   const resumeTermKeys = new Set(resumeTerms.map((term) => term.key));
@@ -788,7 +1083,7 @@ function createReport({
   const missingTerms = jobTerms.filter((term) => !resumeTermKeys.has(term.key));
   const matchRatio = jobTerms.length ? matchedTerms.length / jobTerms.length : 0.45;
   const impactReady = hasImpact(resume);
-  const optionalContext = Boolean(targetLocation.trim() || workPreferences.trim());
+  const optionalContext = Boolean(selectedLocation || workPreferences.trim());
   const fitScore = clampScore(42 + matchRatio * 38 + (impactReady ? 9 : 0) + (optionalContext ? 4 : 0));
   const strongestTerms = matchedTerms.map((term) => term.label);
   const missingLabels = missingTerms.map((term) => term.label);
@@ -855,13 +1150,22 @@ function createReport({
       "Apply only after the first screen of the resume clearly matches the job requirements.",
     ],
     rewrite: createStrongerRewrite({ targetTitle, strongestTerms, missingLabels, impactReady }),
+    resumeRecommendations: buildResumeRecommendations({
+      resume: cleanResume,
+      targetTitle,
+      matchedLabels: strongestTerms,
+      missingLabels,
+      impactReady,
+      fitScore,
+    }),
     matchedKeywords: strongestTerms,
     missingKeywords: gaps,
     sourceFile: resumeFileName,
     stats: {
-      resumeWords: getWordCount(resume),
+      resumeWords: getWordCount(cleanResume),
       jobWords: getWordCount(jobDescription),
       optionalContext,
+      selectedLocation,
       jobSignalsFound: jobTermKeys.size,
     },
   };
@@ -871,6 +1175,7 @@ function createReport({
     jobRecommendations: createJobRecommendations({
       jobDescription,
       targetLocation,
+      targetLocationObject,
       workPreferences,
     }),
   };
@@ -1005,6 +1310,22 @@ function inferLocation(jobDescription, targetLocation, workPreferences) {
   return /remote/i.test(`${jobDescription} ${workPreferences}`) ? "Remote" : "";
 }
 
+function normalizeSelectedJobLocation(locationObject, fallbackLocation = "") {
+  const displayName = normalizeTextForResume(locationObject?.displayName || fallbackLocation);
+  if (!displayName) {
+    return null;
+  }
+
+  return {
+    city: normalizeTextForResume(locationObject?.city || displayName.split(",")[0] || ""),
+    region: normalizeTextForResume(locationObject?.region || ""),
+    country: normalizeTextForResume(locationObject?.country || ""),
+    latitude: locationObject?.latitude ? String(locationObject.latitude) : "",
+    longitude: locationObject?.longitude ? String(locationObject.longitude) : "",
+    displayName,
+  };
+}
+
 function extractCompanyNames(jobDescription) {
   const candidates = [];
   const patterns = [
@@ -1035,12 +1356,13 @@ function hasValidJobUrl(job) {
   }
 }
 
-function createJobSearchProfile({ jobDescription = "", targetLocation = "", workPreferences = "" }) {
+function createJobSearchProfile({ jobDescription = "", targetLocation = "", targetLocationObject = null, workPreferences = "" }) {
   const jobTerms = findTerms(jobDescription).map((term) => term.label);
   const skills = [...new Set(jobTerms)].slice(0, 7);
   const title = inferJobTitle(jobDescription, skills);
-  const location = inferLocation(jobDescription, targetLocation, workPreferences);
-  const remote = /remote/i.test(`${jobDescription} ${workPreferences} ${location}`);
+  const selectedLocation = normalizeSelectedJobLocation(targetLocationObject, targetLocation);
+  const location = selectedLocation?.displayName || inferLocation(jobDescription, targetLocation, workPreferences);
+  const remote = false;
   const companies = extractCompanyNames(jobDescription);
   const query = title || "career opportunity";
   const techIntent = /software|developer|engineer|frontend|front end|backend|full stack|react|javascript|typescript|data|devops|api|dashboard/i.test(
@@ -1051,6 +1373,7 @@ function createJobSearchProfile({ jobDescription = "", targetLocation = "", work
     title,
     skills,
     location,
+    selectedLocation,
     remote,
     companies,
     query,
@@ -1061,8 +1384,12 @@ function createJobSearchProfile({ jobDescription = "", targetLocation = "", work
   };
 }
 
-function createJobRecommendations({ jobDescription = "", targetLocation = "", workPreferences = "" }) {
-  const profile = createJobSearchProfile({ jobDescription, targetLocation, workPreferences });
+function createJobRecommendations({ jobDescription = "", targetLocation = "", targetLocationObject = null, workPreferences = "" }) {
+  const profile = createJobSearchProfile({ jobDescription, targetLocation, targetLocationObject, workPreferences });
+  if (!profile.location || !profile.selectedLocation) {
+    return [];
+  }
+
   const locationLabel = profile.location ? ` in ${profile.location}` : "";
   const reason = profile.skills.length
     ? `Matches role keywords from the job description: ${profile.skills.slice(0, 3).join(", ")}.`
@@ -1073,56 +1400,56 @@ function createJobRecommendations({ jobDescription = "", targetLocation = "", wo
       platform: "LinkedIn",
       type: "Job board",
       title: `${profile.title} openings${locationLabel}`,
-      description: reason,
+      description: `${reason} Search is limited to ${profile.location}.`,
       url: `https://www.linkedin.com/jobs/search/?keywords=${profile.encodedQuery}&location=${profile.encodedLocation}`,
     },
     {
       platform: "Indeed",
       type: "Job board",
       title: `${profile.title} listings${locationLabel}`,
-      description: "Broad search across active postings and quick-apply roles.",
+      description: `Broad search across active postings in ${profile.location}.`,
       url: `https://www.indeed.com/jobs?q=${profile.encodedQuery}&l=${profile.encodedLocation}`,
     },
     {
       platform: "Glassdoor",
       type: "Job board",
-      title: `${profile.title} roles with company context`,
-      description: "Useful when compensation, reviews, and company context matter.",
+      title: `${profile.title} roles with company context${locationLabel}`,
+      description: `Useful for company context and reviews in ${profile.location}.`,
       url: `https://www.glassdoor.com/Job/jobs.htm?sc.keyword=${profile.encodedQuery}&locKeyword=${profile.encodedLocation}`,
     },
     {
       platform: "ZipRecruiter",
       type: "Job board",
-      title: `${profile.title} fast-apply matches`,
-      description: "Good for broad application volume and nearby roles.",
+      title: `${profile.title} fast-apply matches${locationLabel}`,
+      description: `Fast-apply search scoped to ${profile.location}.`,
       url: `https://www.ziprecruiter.com/jobs-search?search=${profile.encodedQuery}&location=${profile.encodedLocation}`,
     },
     {
       platform: "SimplyHired",
       type: "Job board",
-      title: `${profile.title} broad-market listings`,
-      description: "Reliable broad search for local and regional job listings.",
+      title: `${profile.title} broad-market listings${locationLabel}`,
+      description: `Reliable broad search for local listings in ${profile.location}.`,
       url: `https://www.simplyhired.com/search?q=${profile.encodedQuery}&l=${profile.encodedLocation}`,
     },
     {
       platform: "Wellfound",
       type: "Startup board",
-      title: `${profile.title} startup roles`,
-      description: "Useful for startup, SaaS, product, and technology companies.",
+      title: `${profile.title} startup roles${locationLabel}`,
+      description: `Startup and SaaS searches filtered around ${profile.location}.`,
       url: `https://wellfound.com/jobs?keyword=${profile.encodedQuery}&location=${profile.encodedLocation}`,
     },
     {
       platform: "Monster",
       type: "Search",
-      title: `${profile.title} Monster listings`,
-      description: "Uses a search-backed Monster query to avoid empty job-board pages.",
+      title: `${profile.title} Monster listings${locationLabel}`,
+      description: `Search-backed Monster results for ${profile.location}.`,
       url: `https://www.google.com/search?q=${encodeQuery(`${profile.query} jobs ${profile.location} site:monster.com/jobs`)}`,
     },
     {
       platform: "Google Jobs",
       type: "Search",
-      title: `${profile.title} aggregated openings`,
-      description: "Searches across job boards, company pages, and application systems.",
+      title: `${profile.title} aggregated openings${locationLabel}`,
+      description: `Searches job boards, company pages, and application systems in ${profile.location}.`,
       url: `https://www.google.com/search?q=${encodeQuery(`${profile.query} jobs ${profile.location}`)}`,
     },
   ];
@@ -1132,35 +1459,16 @@ function createJobRecommendations({ jobDescription = "", targetLocation = "", wo
       {
         platform: "Dice",
         type: "Search",
-        title: `${profile.title} technical listings`,
-        description: "Search-backed technical job listings for engineering and data roles.",
+        title: `${profile.title} technical listings${locationLabel}`,
+        description: `Search-backed technical listings in ${profile.location}.`,
         url: `https://www.google.com/search?q=${encodeQuery(`${profile.query} ${profile.location} site:dice.com/jobs`)}`,
       },
       {
         platform: "Built In",
         type: "Search",
-        title: `${profile.title} startup and tech-company roles`,
-        description: "Search-backed startup and technology company listings.",
+        title: `${profile.title} startup and tech-company roles${locationLabel}`,
+        description: `Search-backed startup and technology company listings in ${profile.location}.`,
         url: `https://www.google.com/search?q=${encodeQuery(`${profile.query} ${profile.location} site:builtin.com/jobs`)}`,
-      },
-    );
-  }
-
-  if (profile.remote) {
-    links.push(
-      {
-        platform: "Remote OK",
-        type: "Remote board",
-        title: `Remote ${profile.title} roles`,
-        description: "Remote-first listings aligned with the user's preference.",
-        url: `https://remoteok.com/remote-${profile.slugQuery || "jobs"}-jobs`,
-      },
-      {
-        platform: "We Work Remotely",
-        type: "Remote board",
-        title: `Remote ${profile.title} applications`,
-        description: "Remote roles from distributed teams and SaaS companies.",
-        url: `https://weworkremotely.com/remote-jobs/search?term=${profile.encodedQuery}`,
       },
     );
   }
@@ -1169,8 +1477,8 @@ function createJobRecommendations({ jobDescription = "", targetLocation = "", wo
     links.push({
       platform: `${company} Careers`,
       type: "Company careers",
-      title: `${profile.title} roles at ${company}`,
-      description: "Direct company-careers search inferred from the job description.",
+      title: `${profile.title} roles at ${company}${locationLabel}`,
+      description: `Direct company-careers search scoped to ${profile.location}.`,
       url: `https://www.google.com/search?q=${encodeQuery(`${company} careers ${profile.title} ${profile.location}`)}`,
     });
   });
@@ -1178,8 +1486,8 @@ function createJobRecommendations({ jobDescription = "", targetLocation = "", wo
   links.push({
     platform: "Greenhouse / Lever",
     type: "Company ATS",
-    title: `${profile.title} roles on company ATS pages`,
-    description: "Searches common company application systems for direct postings.",
+    title: `${profile.title} roles on company ATS pages${locationLabel}`,
+    description: `Searches common company application systems for direct postings in ${profile.location}.`,
     url: `https://www.google.com/search?q=${encodeQuery(`(${profile.query}) (site:greenhouse.io OR site:lever.co) ${profile.location}`)}`,
   });
 
@@ -1189,8 +1497,8 @@ function createJobRecommendations({ jobDescription = "", targetLocation = "", wo
     .map((job) => ({
       ...job,
       role: profile.title,
-      location: profile.location || "Any location",
-      availability: "Live search link",
+      location: profile.location,
+      availability: "Selected-city search",
     }));
 }
 
@@ -1309,535 +1617,72 @@ function createReportPdfBlob(report, copy) {
   return doc.output("blob");
 }
 
-const MAX_RESUME_EDITS = 8;
-
-function detectResumeLanguage(value) {
-  const text = value.toLowerCase();
-
-  if (/[\u0900-\u097f]/.test(value)) return "hi";
-
-  const countMarkers = (markers) => markers.reduce((score, marker) => score + (new RegExp(`\\b${marker}\\b`, "i").test(text) ? 1 : 0), 0);
-  const scores = {
-    de: countMarkers([
-      "und",
-      "mit",
-      "der",
-      "die",
-      "das",
-      "lebenslauf",
-      "berufserfahrung",
-      "ausbildung",
-      "kenntnisse",
-      "faehigkeiten",
-      "fähigkeiten",
-    ]),
-    fr: countMarkers([
-      "avec",
-      "formation",
-      "competences",
-      "compétences",
-      "projets",
-      "diplome",
-      "diplôme",
-      "professionnel",
-      "realise",
-      "réalisé",
-    ]),
-    es: countMarkers([
-      "con",
-      "experiencia",
-      "educacion",
-      "educación",
-      "habilidades",
-      "proyectos",
-      "profesional",
-      "desarrolle",
-      "desarrollé",
-      "resumen",
-    ]),
-  };
-
-  const [bestLanguage, bestScore] = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
-  if (bestScore >= 2) return bestLanguage;
-
-  return "en";
-}
-
 function extractResumeLines(resumeText) {
-  return resumeText
+  return sanitizeResumeText(resumeText)
     .split(/\n+/)
     .map((line) => line.trim())
     .filter(Boolean);
 }
 
-function getRoleKeywords(report) {
-  return [...new Set([...(report.matchedKeywords ?? []), ...(report.missingKeywords ?? [])])]
-    .filter(Boolean)
-    .slice(0, 6);
-}
-
-function buildResumeEditPlan(report, resumeText = "", resumeLanguage = "en") {
-  const roleKeywords = getRoleKeywords(report);
-  const resumeLines = extractResumeLines(resumeText);
-  const roleTitle = report.targetTitle ?? "target role";
-  const languageNote =
-    resumeLanguage === "en"
-      ? "Uses only the resume's existing facts and the target job requirements."
-      : "Keeps the rewrite in the uploaded resume language and preserves the candidate's real background.";
-
-  return [
-    {
-      id: "summary",
-      title: "Rewrite resume summary / overview",
-      target: "Summary, profile, or first professional overview line",
-      replacement: roleKeywords.length
-        ? `Refocus the summary toward ${roleTitle} and the strongest truthful signals: ${roleKeywords.slice(0, 3).join(", ")}.`
-        : `Refocus the summary toward ${roleTitle} while preserving the candidate's real background.`,
-      reason: languageNote,
-      applied: false,
-    },
-    {
-      id: "experience",
-      title: "Rewrite work experience bullets",
-      target: "Relevant work experience bullets across the resume",
-      replacement: "Rewrite relevant bullets to show action, scope, tools, and outcome without adding fake metrics or companies.",
-      reason: "Turns responsibilities into role-aligned evidence without inventing new employers, dates, or metrics.",
-      applied: false,
-    },
-    {
-      id: "skills",
-      title: "Optimize skills and ATS keywords",
-      target: "Skills, tools, technologies, and competency lines",
-      replacement: roleKeywords.length
-        ? `Merge truthful ATS keywords into the skills section: ${roleKeywords.join(" | ")}`
-        : "Clean the skills section and keep only truthful role-relevant capabilities.",
-      reason: "Improves ATS matching while keeping skills truthful.",
-      applied: false,
-    },
-    {
-      id: "projects",
-      title: "Sharpen project descriptions",
-      target: "Project lines and portfolio bullets",
-      replacement: "For projects, clarify what was built, which tools were used, and why it matters for the target role.",
-      reason: "Makes projects easier to compare against the job description.",
-      applied: false,
-    },
-    {
-      id: "education",
-      title: "Adjust education only if useful",
-      target: "Education, certifications, coursework, or credentials",
-      replacement: "Keep degrees unchanged; emphasize relevant coursework, certifications, or academic focus only when present.",
-      reason: "Avoids changing education unless it supports the role.",
-      applied: false,
-    },
-    {
-      id: "coverage",
-      title: "Full-resume coverage check",
-      target: `${resumeLines.length} extracted resume line${resumeLines.length === 1 ? "" : "s"}`,
-      replacement: "Apply improvements across summary, skills, experience, projects, education, and ATS keywords where matching lines exist.",
-      reason: "Ensures the resume reads like a full rewrite rather than an added note.",
-      applied: false,
-    },
-  ];
-}
-
-function isHeadingLine(text) {
-  const clean = text.replace(/[^a-zA-Z\s/&-]/g, "").trim();
-  return clean.length > 2 && clean.length < 34 && clean === clean.toUpperCase();
-}
-
-function isContactLine(text) {
-  return /@|https?:|linkedin|github|\b\d{3}[-.\s]?\d{3}[-.\s]?\d{4}\b/i.test(text);
-}
-
-function isUsefulResumeLine(line) {
-  const text = line.text.trim();
-  if (text.length < 24 || isHeadingLine(text) || isContactLine(text)) return false;
-
-  return (
-    /^[-•*]/.test(text) ||
-    /\b(aspiring|built|led|created|developed|managed|improved|launched|designed|implemented|collaborated|owned|optimized|delivered|debugged|tested|maintained|wrote|supported|reduced|increased)\b/i.test(
-      text,
-    ) ||
-    text.length > 48
-  );
-}
-
-function isSkillLine(line) {
-  const text = line.text.trim();
-  return (
-    text.length > 18 &&
-    text.length < 160 &&
-    !isContactLine(text) &&
-    (/skills|technologies|tools|competencies/i.test(text) || (text.match(/[|,]/g)?.length ?? 0) >= 3)
-  );
-}
-
-function isProjectLine(line) {
-  return /\b(project|projects|portfolio|built|created|developed|launched|prototype|application|system|website)\b/i.test(line.text);
-}
-
-function isEducationLine(line) {
-  return /\b(education|university|college|degree|bachelor|master|certification|coursework|diploma)\b/i.test(line.text);
-}
-
-function getLineSection(line, index, seenSummary) {
-  const text = line.text.trim();
-
-  if (isSkillLine(line)) return "skills";
-  if (isEducationLine(line)) return "education";
-  if (isProjectLine(line) && !/^[-•*]/.test(text)) return "projects";
-  if (!seenSummary && index < 14 && isUsefulResumeLine(line) && !/^[-•*]/.test(text)) return "summary";
-  if (isUsefulResumeLine(line)) return "experience";
-
-  return "";
-}
-
-function normalizeBulletPrefix(text) {
-  const match = text.match(/^([-•*]\s*)/);
-  return match ? match[1] : "";
-}
-
-function cleanResumeLine(text) {
-  return text.replace(/^[-•*]\s*/, "").replace(/\s+/g, " ").replace(/[.;]\s*$/, "").trim();
-}
-
-function getLocalizedResumePhrases(language) {
-  const phrases = {
-    en: {
-      summary: (role, keywords) => `positioned for ${role} roles with stronger emphasis on ${keywords}, ownership, and measurable impact`,
-      experience: (role, keywords) => `aligned with ${role} requirements${keywords ? `, including ${keywords}` : ""}, showing clearer ownership, scope, and outcome`,
-      skillsPrefix: "Skills",
-      projects: (role) => `with clearer scope, tools, outcome, and relevance to ${role}`,
-      education: (role) => `with relevant coursework, systems focus, or credentials highlighted for ${role} where accurate`,
-      fallback: (role) => `refined for ${role} while preserving the original facts`,
-    },
-    es: {
-      summary: (role, keywords) => `orientado a puestos de ${role} con mayor enfasis en ${keywords}, responsabilidad e impacto medible`,
-      experience: (role, keywords) => `alineado con los requisitos de ${role}${keywords ? `, incluyendo ${keywords}` : ""}, mostrando responsabilidad, alcance y resultado`,
-      skillsPrefix: "Habilidades",
-      projects: (role) => `con alcance, herramientas, resultado y relevancia mas claros para ${role}`,
-      education: (role) => `con cursos, certificaciones o credenciales relevantes para ${role} solo cuando sean reales`,
-      fallback: (role) => `mejorado para ${role} preservando los datos originales`,
-    },
-    fr: {
-      summary: (role, keywords) => `oriente vers des postes de ${role} avec un accent plus clair sur ${keywords}, la responsabilite et l'impact mesurable`,
-      experience: (role, keywords) => `aligne avec les exigences de ${role}${keywords ? `, dont ${keywords}` : ""}, avec responsabilite, perimetre et resultat plus clairs`,
-      skillsPrefix: "Competences",
-      projects: (role) => `avec un perimetre, des outils, un resultat et une pertinence plus clairs pour ${role}`,
-      education: (role) => `avec les cours, certifications ou diplomes pertinents pour ${role} uniquement s'ils sont reels`,
-      fallback: (role) => `ameliore pour ${role} tout en preservant les faits originaux`,
-    },
-    de: {
-      summary: (role, keywords) => `ausgerichtet auf ${role}-Rollen mit staerkerem Fokus auf ${keywords}, Verantwortung und messbare Wirkung`,
-      experience: (role, keywords) => `an ${role}-Anforderungen ausgerichtet${keywords ? `, einschliesslich ${keywords}` : ""}, mit klarerer Verantwortung, Umfang und Ergebnis`,
-      skillsPrefix: "Kenntnisse",
-      projects: (role) => `mit klarerem Umfang, Tools, Ergebnis und Bezug zu ${role}`,
-      education: (role) => `mit relevanten Kursen, Zertifikaten oder Schwerpunkten fuer ${role}, sofern zutreffend`,
-      fallback: (role) => `fuer ${role} verbessert, ohne die urspruenglichen Fakten zu veraendern`,
-    },
-    hi: {
-      summary: (role, keywords) => `${role} भूमिकाओं के लिए ${keywords}, जिम्मेदारी और मापने योग्य प्रभाव पर अधिक जोर`,
-      experience: (role, keywords) => `${role} आवश्यकताओं${keywords ? ` और ${keywords}` : ""} के अनुरूप, जिम्मेदारी, दायरा और परिणाम अधिक स्पष्ट`,
-      skillsPrefix: "कौशल",
-      projects: (role) => `${role} के लिए दायरा, टूल्स, परिणाम और प्रासंगिकता अधिक स्पष्ट`,
-      education: (role) => `${role} के लिए वास्तविक संबंधित coursework, certifications या credentials पर जोर`,
-      fallback: (role) => `${role} के लिए बेहतर, मूल तथ्यों को बनाए रखते हुए`,
-    },
-  };
-
-  return phrases[language] ?? phrases.en;
-}
-
-function createReplacementForLine({ line, section, report, resumeLanguage }) {
-  const original = cleanResumeLine(line.text);
-  const prefix = normalizeBulletPrefix(line.text);
-  const roleKeywords = getRoleKeywords(report);
-  const topKeywords = roleKeywords.slice(0, 3).join(", ");
-  const roleTitle = report.targetTitle ?? "target role";
-  const phrases = getLocalizedResumePhrases(resumeLanguage);
-
-  if (section === "summary") {
-    return `${original}; ${phrases.summary(roleTitle, topKeywords || roleTitle)}.`;
-  }
-
-  if (section === "skills") {
-    const existing = original.replace(/^skills\s*[:-]\s*/i, "");
-    const merged = [...new Set([...existing.split(/[,|]/).map((item) => item.trim()).filter(Boolean), ...roleKeywords])];
-    return `${phrases.skillsPrefix}: ${merged.slice(0, 14).join(" | ")}`;
-  }
-
-  if (section === "projects") {
-    return `${prefix}${original}; ${phrases.projects(roleTitle)}.`;
-  }
-
-  if (section === "education") {
-    return `${original}; ${phrases.education(roleTitle)}.`;
-  }
-
-  if (section === "experience") {
-    return `${prefix}${original}; ${phrases.experience(roleTitle, topKeywords)}.`;
-  }
-
-  return `${prefix}${original}; ${phrases.fallback(roleTitle)}.`;
-}
-
-function normalizeLineText(parts) {
-  return parts
-    .map((part) => part.text.trim())
-    .filter(Boolean)
-    .join(" ")
-    .replace(/\s+([,.:;])/g, "$1")
-    .replace(/\s{2,}/g, " ")
+function normalizeTextForResume(value = "") {
+  return String(value)
+    .normalize("NFKC")
+    .split("")
+    .map((char) => {
+      const code = char.charCodeAt(0);
+      return code === 9 || code === 10 || code === 13 || (code >= 32 && code !== 127) ? char : " ";
+    })
+    .join("")
+    .replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g, "")
+    .replace(/[•●▪◦]/g, "-")
+    .replace(/[“”]/g, "\"")
+    .replace(/[‘’]/g, "'")
+    .replace(/\s+/g, " ")
     .trim();
 }
 
-function getPageTextLines(pageNumber, textContent, viewport) {
-  const parts = textContent.items
-    .map((item) => {
-      const transform = pdfjsLib.Util.transform(viewport.transform, item.transform);
-      const fontHeight = Math.max(6, Math.hypot(transform[2], transform[3]) || item.height || 10);
-      const x = transform[4];
-      const y = transform[5] - fontHeight;
+function looksLikePdfGarbage(line = "") {
+  const text = normalizeTextForResume(line);
+  if (text.length < 2) return true;
+  if (/copy of .*canva|canva canva|bafnw|dagx|endobj|xref|\/font|\/type|\/metadata|cidfont|tounicode/i.test(text)) return true;
+  if (/[�]/.test(text)) return true;
 
-      return {
-        text: item.str ?? "",
-        x,
-        y,
-        width: item.width ?? 0,
-        height: fontHeight,
-      };
+  const compact = text.replace(/\s/g, "");
+  if (!compact) return true;
+
+  const letters = (compact.match(/\p{L}/gu) || []).length;
+  const numbers = (compact.match(/\p{N}/gu) || []).length;
+  const common = (compact.match(/[.,:;()/#@+&%'"|_-]/g) || []).length;
+  const asciiWords = (text.match(/[A-Za-z]{3,}/g) || []).length;
+  const suspiciousLatin = [...text].filter((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return (code >= 0x00a0 && code <= 0x00bf) || code === 0x00d7 || code === 0x00f7 || (code >= 0x0300 && code <= 0x036f);
+  }).length;
+  const accentedLatin = (text.match(/[\u00c0-\u00ff]/g) || []).length;
+  const suspicious = compact.length - letters - numbers - common;
+  const symbolRatio = suspicious / compact.length;
+  const readableRatio = (letters + numbers) / compact.length;
+  const longEncodedToken = /[A-Za-z]{3,}\d{2,}|[A-Z]{4,}[a-z][A-Za-z0-9]{5,}/.test(compact);
+
+  if (asciiWords < 2 && suspiciousLatin + accentedLatin >= 4) return true;
+  return (symbolRatio > 0.18 && readableRatio < 0.72) || (longEncodedToken && symbolRatio > 0.08);
+}
+
+function sanitizeResumeText(value = "") {
+  const seen = new Set();
+  return String(value)
+    .replace(/\r/g, "\n")
+    .split(/\n+/)
+    .map(normalizeTextForResume)
+    .filter((line) => line && !looksLikePdfGarbage(line))
+    .filter((line) => {
+      const key = line.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
     })
-    .filter((item) => item.text.trim());
-
-  const rows = [];
-  const sorted = [...parts].sort((a, b) => a.y - b.y || a.x - b.x);
-
-  for (const part of sorted) {
-    const previous = rows[rows.length - 1];
-    const threshold = Math.max(3, part.height * 0.45);
-
-    if (previous && Math.abs(previous.y - part.y) <= threshold) {
-      previous.parts.push(part);
-      previous.y = Math.min(previous.y, part.y);
-      previous.height = Math.max(previous.height, part.height);
-    } else {
-      rows.push({
-        pageNumber,
-        y: part.y,
-        height: part.height,
-        parts: [part],
-      });
-    }
-  }
-
-  return rows
-    .map((row) => {
-      const rowParts = row.parts.sort((a, b) => a.x - b.x);
-      const left = Math.min(...rowParts.map((part) => part.x));
-      const right = Math.max(...rowParts.map((part) => part.x + part.width));
-
-      return {
-        pageNumber: row.pageNumber,
-        text: normalizeLineText(rowParts),
-        x: left,
-        y: row.y,
-        width: Math.max(120, right - left),
-        height: row.height,
-      };
-    })
-    .filter((line) => line.text);
-}
-
-function selectResumeTargets(lines, editPlan, report, resumeLanguage) {
-  const targets = [];
-  const targetLineKeys = new Set();
-  const countsBySection = {
-    summary: 0,
-    experience: 0,
-    skills: 0,
-    projects: 0,
-    education: 0,
-  };
-  let seenSummary = false;
-
-  lines.forEach((line, index) => {
-    if (targets.length >= MAX_RESUME_EDITS) return;
-
-    const section = getLineSection(line, index, seenSummary);
-    if (!section) return;
-
-    if (section === "summary") {
-      seenSummary = true;
-    }
-
-    if (section === "experience" && countsBySection.experience >= 4) return;
-    if (section !== "experience" && countsBySection[section] >= 1) return;
-
-    const replacement = createReplacementForLine({ line, section, report, resumeLanguage });
-    if (!replacement || replacement === line.text.trim()) return;
-
-    countsBySection[section] += 1;
-    const plan = editPlan.find((edit) => edit.id === section) ?? editPlan.find((edit) => edit.id === "coverage");
-    const lineKey = `${line.pageNumber}-${Math.round(line.x)}-${Math.round(line.y)}`;
-
-    targets.push({
-      line,
-      editId: `${line.pageNumber}-${section}-${countsBySection[section]}`,
-      planId: plan?.id ?? section,
-      replacement,
-    });
-    targetLineKeys.add(lineKey);
-  });
-
-  const appliedPlanIds = new Set(targets.map((target) => target.planId));
-  const fallbackSections = editPlan
-    .map((edit) => edit.id)
-    .filter((id) => id !== "coverage" && !appliedPlanIds.has(id));
-  const fallbackLines = lines.filter((line) => {
-    const text = line.text.trim();
-    const lineKey = `${line.pageNumber}-${Math.round(line.x)}-${Math.round(line.y)}`;
-    return text.length >= 24 && !targetLineKeys.has(lineKey) && !isHeadingLine(text) && !isContactLine(text);
-  });
-
-  fallbackSections.forEach((section, index) => {
-    if (targets.length >= MAX_RESUME_EDITS) return;
-    const line = fallbackLines[index];
-    if (!line) return;
-
-    const replacement = createReplacementForLine({ line, section, report, resumeLanguage });
-    if (!replacement || replacement === line.text.trim()) return;
-
-    targets.push({
-      line,
-      editId: `${line.pageNumber}-${section}-fallback-${index + 1}`,
-      planId: section,
-      replacement,
-    });
-  });
-
-  return targets;
-}
-
-function sampleCanvasColor(canvas, x, y, scale) {
-  const context = canvas.getContext("2d");
-  if (!context) return [255, 255, 255];
-  const sampleX = Math.max(0, Math.min(canvas.width - 1, Math.round(x * scale)));
-  const sampleY = Math.max(0, Math.min(canvas.height - 1, Math.round(y * scale)));
-  const [red, green, blue] = context.getImageData(sampleX, sampleY, 1, 1).data;
-  return [red, green, blue];
-}
-
-function drawResumeEdit({ doc, canvas, pageWidth, target, replacement, scale }) {
-  const maxWidth = Math.min(pageWidth - target.line.x - 32, Math.max(target.line.width, pageWidth * 0.52));
-  const fontSize = Math.max(8, Math.min(10.5, target.line.height * 0.82));
-  const wrapped = doc.splitTextToSize(replacement, maxWidth).slice(0, 3);
-  const lineHeight = fontSize * 1.26;
-  const padding = 3;
-  const coverHeight = Math.max(target.line.height + padding * 2, wrapped.length * lineHeight + padding * 2);
-  const [red, green, blue] = sampleCanvasColor(
-    canvas,
-    Math.max(0, target.line.x - 8),
-    target.line.y + target.line.height + 3,
-    scale,
-  );
-
-  doc.setFillColor(red, green, blue);
-  doc.rect(target.line.x - padding, target.line.y - padding, maxWidth + padding * 2, coverHeight, "F");
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(fontSize);
-  doc.setTextColor(17, 17, 17);
-  wrapped.forEach((line, index) => {
-    doc.text(line, target.line.x, target.line.y + fontSize + index * lineHeight);
-  });
-}
-
-async function createLayoutPreservingResumePdf({ file, report, resumeText }) {
-  if (!file) {
-    throw new Error("Upload a PDF resume before changing it.");
-  }
-
-  const resumeLanguage = detectResumeLanguage(resumeText);
-  const editPlan = buildResumeEditPlan(report, resumeText, resumeLanguage);
-  const buffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
-  const renderScale = 2;
-  let doc;
-  const appliedEditIds = new Set();
-  const appliedPlanIds = new Set();
-
-  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-    const page = await pdf.getPage(pageNumber);
-    const baseViewport = page.getViewport({ scale: 1 });
-    const renderViewport = page.getViewport({ scale: renderScale });
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    const orientation = baseViewport.width > baseViewport.height ? "landscape" : "portrait";
-
-    if (!context) {
-      throw new Error("Canvas rendering is not available in this browser.");
-    }
-
-    canvas.width = Math.ceil(renderViewport.width);
-    canvas.height = Math.ceil(renderViewport.height);
-
-    await page.render({ canvasContext: context, viewport: renderViewport }).promise;
-
-    if (!doc) {
-      doc = new jsPDF({
-        orientation,
-        unit: "pt",
-        format: [baseViewport.width, baseViewport.height],
-        compress: true,
-      });
-    } else {
-      doc.addPage([baseViewport.width, baseViewport.height], orientation);
-    }
-
-    doc.addImage(
-      canvas.toDataURL("image/jpeg", 0.95),
-      "JPEG",
-      0,
-      0,
-      baseViewport.width,
-      baseViewport.height,
-    );
-
-    if (appliedEditIds.size < MAX_RESUME_EDITS) {
-      const textContent = await page.getTextContent();
-      const lines = getPageTextLines(pageNumber, textContent, baseViewport);
-      const targets = selectResumeTargets(lines, editPlan, report, resumeLanguage).filter(
-        (target) => !appliedEditIds.has(target.editId) && (target.planId === "experience" || !appliedPlanIds.has(target.planId)),
-      );
-
-      for (const target of targets) {
-        if (appliedEditIds.size >= MAX_RESUME_EDITS) break;
-        drawResumeEdit({
-          doc,
-          canvas,
-          pageWidth: baseViewport.width,
-          target,
-          replacement: target.replacement,
-          scale: renderScale,
-        });
-        appliedEditIds.add(target.editId);
-        appliedPlanIds.add(target.planId);
-      }
-    }
-  }
-
-  const edits = editPlan.map((edit) => ({
-    ...edit,
-    applied: appliedPlanIds.has(edit.id) || (edit.id === "coverage" && appliedEditIds.size > 0),
-  }));
-
-  return {
-    blob: doc.output("blob"),
-    edits,
-    appliedCount: appliedEditIds.size,
-    pageCount: pdf.numPages,
-    resumeLanguage,
-  };
+    .slice(0, 140)
+    .join("\n");
 }
 
 function downloadBlob(blob, filename) {
@@ -1849,84 +1694,6 @@ function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
-function decodePdfLiteral(value) {
-  let output = "";
-
-  for (let index = 0; index < value.length; index += 1) {
-    const char = value[index];
-
-    if (char !== "\\") {
-      output += char;
-      continue;
-    }
-
-    const next = value[index + 1];
-    if (!next) continue;
-
-    const replacements = {
-      n: "\n",
-      r: "\r",
-      t: "\t",
-      b: "\b",
-      f: "\f",
-      "(": "(",
-      ")": ")",
-      "\\": "\\",
-    };
-
-    if (replacements[next]) {
-      output += replacements[next];
-      index += 1;
-      continue;
-    }
-
-    if (/[0-7]/.test(next)) {
-      const match = value.slice(index + 1).match(/^[0-7]{1,3}/);
-      if (match) {
-        output += String.fromCharCode(Number.parseInt(match[0], 8));
-        index += match[0].length;
-      }
-    } else {
-      output += next;
-      index += 1;
-    }
-  }
-
-  return output;
-}
-
-function decodeHexString(value) {
-  const clean = value.replace(/\s/g, "");
-  if (clean.length < 2 || clean.length % 2 !== 0) return "";
-  const bytes = clean.match(/.{1,2}/g)?.map((pair) => Number.parseInt(pair, 16)) ?? [];
-
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-    let output = "";
-    for (let index = 2; index < bytes.length; index += 2) {
-      output += String.fromCharCode((bytes[index] << 8) + (bytes[index + 1] ?? 0));
-    }
-    return output;
-  }
-
-  return String.fromCharCode(...bytes);
-}
-
-function normalizeExtractedText(value) {
-  const printable = value
-    .split("")
-    .map((char) => {
-      const code = char.charCodeAt(0);
-      return code === 9 || code === 10 || code === 13 || code >= 32 ? char : " ";
-    })
-    .join("");
-
-  return printable
-    .replace(/\\r/g, "\n")
-    .replace(/[^\S\r\n]+/g, " ")
-    .replace(/\s*\n\s*/g, "\n")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
 
 async function extractPdfText(file) {
   const buffer = await file.arrayBuffer();
@@ -1937,42 +1704,62 @@ async function extractPdfText(file) {
     throw new Error("Only PDF files are supported.");
   }
 
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    binary += String.fromCharCode(...bytes.slice(index, index + chunkSize));
+  const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+  const pages = [];
+
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    const page = await pdf.getPage(pageNumber);
+    const content = await page.getTextContent();
+    const rows = [];
+
+    content.items
+      .filter((item) => item.str && normalizeTextForResume(item.str))
+      .map((item) => ({
+        text: normalizeTextForResume(item.str),
+        x: item.transform?.[4] ?? 0,
+        y: Math.round(item.transform?.[5] ?? 0),
+      }))
+      .sort((a, b) => b.y - a.y || a.x - b.x)
+      .forEach((item) => {
+        const previous = rows[rows.length - 1];
+        if (previous && Math.abs(previous.y - item.y) <= 3) {
+          previous.parts.push(item);
+        } else {
+          rows.push({ y: item.y, parts: [item] });
+        }
+      });
+
+    pages.push(
+      rows
+        .map((row) => row.parts.sort((a, b) => a.x - b.x).map((part) => part.text).join(" "))
+        .join("\n"),
+    );
   }
 
-  const pieces = [];
-  const literalPattern = /\((?:\\.|[^\\)])*\)/g;
-  const hexPattern = /<([0-9a-fA-F\s]{8,})>/g;
-  let match;
-
-  while ((match = literalPattern.exec(binary)) !== null) {
-    const text = decodePdfLiteral(match[0].slice(1, -1));
-    if (/\p{L}{2}/u.test(text)) {
-      pieces.push(text);
-    }
+  const cleanText = sanitizeResumeText(pages.join("\n"));
+  if (!cleanText) {
+    throw new Error("No readable resume text found in this PDF.");
   }
-
-  while ((match = hexPattern.exec(binary)) !== null) {
-    const text = decodeHexString(match[1]);
-    if (/\p{L}{2}/u.test(text)) {
-      pieces.push(text);
-    }
-  }
-
-  return normalizeExtractedText(pieces.join(" "));
+  return cleanText;
 }
 
 function getInitialPage() {
-  return window.location.pathname === "/results" ? "results" : "analyzer";
+  const path = window.location.pathname.replace(/^\//, "") || "analyzer";
+  return [
+    "dashboard",
+    "resume-builder",
+    "analytics",
+    "saved-reports",
+    "results",
+  ].includes(path)
+    ? path
+    : "analyzer";
 }
 
-function TopBar({ page, language, copy, onLanguageChange, onNavigateHome }) {
+function TopBar({ page, language, copy, onLanguageChange, onNavigate }) {
   return (
     <header className="topbar">
-      <button className="brand-mark" type="button" onClick={onNavigateHome} aria-label="Go to analyzer">
+      <button className="brand-mark" type="button" onClick={() => onNavigate("analyzer")} aria-label="Go to analyzer">
         <span>WR</span>
         <div>
           <strong>Why Was I Rejected?</strong>
@@ -1980,21 +1767,33 @@ function TopBar({ page, language, copy, onLanguageChange, onNavigateHome }) {
         </div>
       </button>
       <nav className="topbar__nav" aria-label="App navigation">
-        <button type="button" className={page === "analyzer" ? "nav-pill nav-pill--active" : "nav-pill"} onClick={onNavigateHome}>
+        <button type="button" className={page === "analyzer" ? "nav-pill nav-pill--active" : "nav-pill"} onClick={() => onNavigate("analyzer")}>
           {copy.analyzer}
+        </button>
+        <button type="button" className={page === "dashboard" ? "nav-pill nav-pill--active" : "nav-pill"} onClick={() => onNavigate("dashboard")}>
+          {copy.dashboard}
+        </button>
+        <button
+          type="button"
+          className={page === "resume-builder" ? "nav-pill nav-pill--active" : "nav-pill"}
+          onClick={() => onNavigate("resume-builder")}
+        >
+          {copy.resumeBuilder}
         </button>
         <span className={page === "results" ? "nav-pill nav-pill--active" : "nav-pill"}>{copy.results}</span>
       </nav>
-      <label className="language-select">
-        <span>{copy.language}</span>
-        <select value={language} onChange={(event) => onLanguageChange(event.target.value)}>
-          {languageOptions.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="topbar__tools">
+        <label className="language-select">
+          <span>{copy.language}</span>
+          <select value={language} onChange={(event) => onLanguageChange(event.target.value)}>
+            {languageOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </header>
   );
 }
@@ -2058,7 +1857,7 @@ function ResumeUploadCard({
           {isExtracting
             ? copy.readingResume
             : resumeFile
-              ? `${getWordCount(resumeText)} words extracted`
+              ? copy.formatWords(getWordCount(resumeText))
               : copy.uploadSurface}
         </small>
       </button>
@@ -2092,12 +1891,12 @@ function TextAreaCard({
 }) {
   const handleSample = () => {
     onChange(sample);
-    onAction(`${label} sample added.`);
+    onAction(copy.formatSampleAdded(label));
   };
 
   const handleClear = () => {
     onChange("");
-    onAction(`${label} cleared.`);
+    onAction(copy.formatFieldCleared(label));
   };
 
   return (
@@ -2127,26 +1926,81 @@ function TextAreaCard({
       />
 
       <div className="field-card__meta">
-        <span>{getWordCount(value)} words</span>
         <span>
-          {optional ? copy.optionalContext : `${value.trim().length} / ${MINIMUM_CHARACTERS}+ characters`}
+          {getWordCount(value)} {copy.words}
+        </span>
+        <span>
+          {optional ? copy.optionalContext : copy.formatCharactersRequired(value.trim().length)}
         </span>
       </div>
     </section>
   );
 }
 
-function InputCard({ id, label, hint, value, placeholder, copy, onChange, onAction }) {
+function normalizePreference(value = "") {
+  return value.toLowerCase().replace(/[-\s]+/g, " ").trim();
+}
+
+function splitPreferenceText(value = "") {
+  return value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function WorkPreferenceSelector({ id, label, hint, value, copy, onChange, onAction }) {
+  const preferenceTokens = useMemo(() => splitPreferenceText(value), [value]);
+  const selectedOptionIds = useMemo(() => {
+    const normalizedTokens = new Set(preferenceTokens.map(normalizePreference));
+    return new Set(
+      workPreferenceOptions
+        .filter((option) => normalizedTokens.has(normalizePreference(option.value)))
+        .map((option) => option.id),
+    );
+  }, [preferenceTokens]);
+  const customPreferenceText = useMemo(
+    () =>
+      preferenceTokens
+        .filter(
+          (token) =>
+            !workPreferenceOptions.some((option) => normalizePreference(option.value) === normalizePreference(token)),
+        )
+        .join(", "),
+    [preferenceTokens],
+  );
+
+  const updatePreferences = (nextSelectedIds, nextCustomText = customPreferenceText) => {
+    const selectedValues = workPreferenceOptions
+      .filter((option) => nextSelectedIds.has(option.id))
+      .map((option) => option.value);
+    const customValues = splitPreferenceText(nextCustomText).filter(
+      (token) => !workPreferenceOptions.some((option) => normalizePreference(option.value) === normalizePreference(token)),
+    );
+    onChange([...selectedValues, ...customValues].join(", "));
+  };
+
+  const handleToggle = (optionId) => {
+    const nextSelectedIds = new Set(selectedOptionIds);
+    if (nextSelectedIds.has(optionId)) {
+      nextSelectedIds.delete(optionId);
+    } else {
+      nextSelectedIds.add(optionId);
+    }
+    updatePreferences(nextSelectedIds);
+  };
+
   const handleClear = () => {
     onChange("");
-    onAction(`${label} ${copy.clear.toLowerCase()}.`);
+    onAction?.(copy.formatFieldCleared(label));
   };
 
   return (
-    <section className="field-card field-card--compact">
+    <section className="field-card field-card--compact preference-card" aria-labelledby={`${id}-label`}>
       <div className="field-card__top">
         <div>
-          <label htmlFor={id}>{label}</label>
+          <div className="field-label" id={`${id}-label`}>
+            {label}
+          </div>
           <p>{hint}</p>
         </div>
         <div className="field-card__actions">
@@ -2156,54 +2010,218 @@ function InputCard({ id, label, hint, value, placeholder, copy, onChange, onActi
         </div>
       </div>
 
-      <input
-        id={id}
-        value={value}
-        placeholder={placeholder}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <div className="preference-card__body">
+        <div className="preference-chip-grid" role="group" aria-labelledby={`${id}-label`}>
+          {workPreferenceOptions.map((option) => {
+            const isSelected = selectedOptionIds.has(option.id);
+            return (
+              <button
+                key={option.id}
+                type="button"
+                className={isSelected ? "preference-chip-card preference-chip-card--selected" : "preference-chip-card"}
+                aria-pressed={isSelected}
+                onClick={() => handleToggle(option.id)}
+              >
+                <span className="preference-chip-card__check" aria-hidden="true" />
+                <strong>{copy[option.labelKey]}</strong>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="preference-custom">
+          <label htmlFor={`${id}-custom`}>{copy.preferenceCustomLabel}</label>
+          <input
+            id={`${id}-custom`}
+            value={customPreferenceText}
+            placeholder={copy.preferenceCustomPlaceholder}
+            onChange={(event) => updatePreferences(selectedOptionIds, event.target.value)}
+          />
+        </div>
+      </div>
     </section>
   );
 }
 
-function LocationSelect({ id, label, hint, value, placeholder, copy, onChange, onAction }) {
-  const handleClear = () => {
-    onChange("");
-    onAction(`${label} ${copy.clear.toLowerCase()}.`);
+function useDebouncedValue(value, delay = 220) {
+  const [debouncedValue, setDebouncedValue] = useState(value);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedValue(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+
+  return debouncedValue;
+}
+
+const locationSearchCache = new Map();
+
+function formatCityOption(city) {
+  const country = Country.getCountryByCode(city.countryCode)?.name || city.countryCode;
+  const region = city.stateCode ? State.getStateByCodeAndCountry(city.stateCode, city.countryCode)?.name || city.stateCode : "";
+  const displayName = [city.name, region, country].filter(Boolean).join(", ");
+
+  return {
+    city: city.name,
+    region,
+    country,
+    latitude: city.latitude ? String(city.latitude) : "",
+    longitude: city.longitude ? String(city.longitude) : "",
+    displayName,
+  };
+}
+
+function LocationAutocomplete({ id, label, hint, value, copy, onChange, onAction }) {
+  const wrapperRef = useRef(null);
+  const [query, setQuery] = useState(value?.displayName || "");
+  const [isOpen, setIsOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [activeIndex, setActiveIndex] = useState(0);
+  const debouncedQuery = useDebouncedValue(query, 240);
+  const allCities = useMemo(() => City.getAllCities(), []);
+  const results = useMemo(() => {
+    const needle = debouncedQuery.trim().toLowerCase();
+    if (needle.length < 2) return [];
+    if (locationSearchCache.has(needle)) return locationSearchCache.get(needle);
+
+    try {
+      const matches = allCities
+        .filter((city) => city.name.toLowerCase().startsWith(needle))
+        .slice(0, 10)
+        .map(formatCityOption);
+      locationSearchCache.set(needle, matches);
+      return matches;
+    } catch {
+      return [];
+    }
+  }, [allCities, debouncedQuery]);
+
+  useEffect(() => {
+    if (debouncedQuery.trim().length < 2) return;
+    if (!allCities.length) {
+      return;
+    }
+    const startTimer = window.setTimeout(() => {
+      setIsLoading(true);
+      setError("");
+    }, 0);
+    const timer = window.setTimeout(() => {
+      setIsLoading(false);
+      setActiveIndex(0);
+    }, 120);
+    return () => {
+      window.clearTimeout(startTimer);
+      window.clearTimeout(timer);
+    };
+  }, [allCities.length, debouncedQuery]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (!wrapperRef.current?.contains(event.target)) setIsOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  const selectLocation = (location) => {
+    onChange(location);
+    setQuery(location.displayName);
+    setIsOpen(false);
+    onAction?.(copy.formatLocationSelected(location.displayName));
   };
 
+  const clearLocation = () => {
+    onChange(null);
+    setQuery("");
+    setIsOpen(false);
+    onAction?.(copy.locationCleared);
+  };
+
+  const showResults = isOpen && debouncedQuery.trim().length >= 2;
+
   return (
-    <section className="field-card field-card--compact location-card">
-      <div className="field-card__top">
+    <section className="field-card field-card--compact location-card location-card--premium" ref={wrapperRef}>
+      <div className="field-card__top location-card__top">
         <div>
           <label htmlFor={id}>{label}</label>
           <p>{hint}</p>
         </div>
         <div className="field-card__actions">
-          <button type="button" onClick={handleClear} disabled={!value.trim()}>
+          <button type="button" onClick={clearLocation} disabled={!query && !value}>
             {copy.clear}
           </button>
         </div>
       </div>
 
-      <div className="select-wrap">
-        <select
+      <div
+        className={
+          value?.displayName
+            ? "location-autocomplete location-autocomplete--premium location-autocomplete--selected"
+            : "location-autocomplete location-autocomplete--premium"
+        }
+      >
+        <input
           id={id}
-          value={value}
+          value={query}
+          placeholder={copy.locationSearchPlaceholder}
+          autoComplete="off"
+          aria-expanded={showResults}
+          onFocus={() => setIsOpen(true)}
           onChange={(event) => {
-            onChange(event.target.value);
-            if (event.target.value) {
-              onAction(`${event.target.value} selected.`);
+            setQuery(event.target.value);
+            setIsOpen(true);
+            onChange(null);
+          }}
+          onKeyDown={(event) => {
+            if (!showResults) return;
+            if (event.key === "ArrowDown") {
+              event.preventDefault();
+              setActiveIndex((index) => Math.min(index + 1, Math.max(results.length - 1, 0)));
+            }
+            if (event.key === "ArrowUp") {
+              event.preventDefault();
+              setActiveIndex((index) => Math.max(index - 1, 0));
+            }
+            if (event.key === "Enter" && results[activeIndex]) {
+              event.preventDefault();
+              selectLocation(results[activeIndex]);
+            }
+            if (event.key === "Escape") {
+              setIsOpen(false);
             }
           }}
-        >
-          <option value="">{placeholder}</option>
-          {[...new Set(locationOptions)].map((location) => (
-            <option key={location} value={location}>
-                {location}
-            </option>
-          ))}
-        </select>
+        />
+        {value?.displayName && (
+          <div className="location-selected">
+            <span>{copy.selected}</span>
+            <strong>{value.displayName}</strong>
+          </div>
+        )}
+        <p>{query.trim().length < 2 ? copy.locationTooShort : copy.locationSearchHint}</p>
+        {showResults && (
+          <div className="location-menu" role="listbox">
+            {isLoading && <div className="location-menu__state">{copy.locationLoading}</div>}
+            {error && <div className="location-menu__state location-menu__state--error">{copy.locationError}</div>}
+            {!isLoading &&
+              !error &&
+              results.map((location, index) => (
+                <button
+                  key={`${location.displayName}-${location.latitude}-${location.longitude}`}
+                  type="button"
+                  className={index === activeIndex ? "location-menu__option location-menu__option--active" : "location-menu__option"}
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => selectLocation(location)}
+                >
+                  <span>{location.city}</span>
+                  <small>{[location.region, location.country].filter(Boolean).join(", ")}</small>
+                </button>
+              ))}
+            {!isLoading && !error && results.length === 0 && <div className="location-menu__state">{copy.noOptions}</div>}
+          </div>
+        )}
       </div>
     </section>
   );
@@ -2217,6 +2235,7 @@ function AnalyzerPage({
   isExtracting,
   jobDescription,
   targetLocation,
+  locationSelection,
   workPreferences,
   completion,
   canAnalyze,
@@ -2228,16 +2247,18 @@ function AnalyzerPage({
   onResumeUpload,
   onRemoveResume,
   onSetJobDescription,
-  onSetTargetLocation,
+  onSetLocationSelection,
   onSetWorkPreferences,
   onClearAll,
   onSubmit,
   onNotice,
 }) {
   const resumeJobPreview = resumeText.trim().length >= MINIMUM_CHARACTERS
+    && locationSelection
     ? createJobRecommendations({
         jobDescription,
         targetLocation,
+        targetLocationObject: locationSelection,
         workPreferences,
       }).slice(0, 5)
     : [];
@@ -2309,28 +2330,28 @@ function AnalyzerPage({
             <h2>{copy.jobSearchPreferences}</h2>
           </div>
 
-          <div className="field-grid field-grid--compact">
-            <LocationSelect
-              id="target-location"
-              label={copy.targetLocation}
-              hint={copy.targetLocationHint}
-              value={targetLocation}
-              placeholder={copy.targetLocationPlaceholder}
-              copy={copy}
-              onChange={onSetTargetLocation}
-              onAction={onNotice}
-            />
+          <div className="preference-suite">
+            <div className="preference-suite__grid">
+              <LocationAutocomplete
+                id="target-location"
+                label={copy.targetLocation}
+                hint={copy.targetLocationHint}
+                value={locationSelection}
+                copy={copy}
+                onChange={onSetLocationSelection}
+                onAction={onNotice}
+              />
 
-            <InputCard
-              id="work-preferences"
-              label={copy.workPreferences}
-              hint={copy.workPreferencesHint}
-              value={workPreferences}
-              placeholder={copy.workPreferencesPlaceholder}
-              copy={copy}
-              onChange={onSetWorkPreferences}
-              onAction={onNotice}
-            />
+              <WorkPreferenceSelector
+                id="work-preferences"
+                label={copy.workPreferences}
+                hint={copy.workPreferencesHint}
+                value={workPreferences}
+                copy={copy}
+                onChange={onSetWorkPreferences}
+                onAction={onNotice}
+              />
+            </div>
           </div>
 
           <div className="submit-strip">
@@ -2398,6 +2419,190 @@ function AnalyzerPage({
   );
 }
 
+function ToastStack({ toasts, onDismiss }) {
+  return (
+    <div className="toast-stack" aria-live="polite">
+      {toasts.map((toast) => (
+        <button key={toast.id} className={`toast toast--${toast.type}`} type="button" onClick={() => onDismiss(toast.id)}>
+          <strong>{toast.title}</strong>
+          <span>{toast.message}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DashboardPage({ copy, onNavigate }) {
+  return (
+    <section className="dashboard-shell">
+      <div className="dashboard-hero">
+        <p className="eyebrow">{copy.dashboard}</p>
+        <h1>Resume tools ready when you are.</h1>
+        <p>Analyze fit, review a section-wise resume improvement plan, and check application readiness without creating an account.</p>
+      </div>
+      <div className="dashboard-grid">
+        {[
+          [copy.analyzer, "Run a resume-to-job analysis before applying.", "analyzer"],
+          [copy.resumeBuilder, "View original resume context beside targeted improvement recommendations.", "resume-builder"],
+          [copy.analytics, "Review fit score trends and improvement signals.", "analytics"],
+          [copy.savedReports, "Return to downloadable report history when persistence is connected.", "saved-reports"],
+        ].map(([title, body, route]) => (
+          <button className="dashboard-card" type="button" key={title} onClick={() => onNavigate(route)}>
+            <strong>{title}</strong>
+            <span>{body}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function AnalyticsPage({ copy, report }) {
+  return (
+    <section className="dashboard-shell">
+      <div className="dashboard-hero">
+        <p className="eyebrow">{copy.analytics}</p>
+        <h1>{report ? `${report.fitScore}% ${copy.fitScore}` : "No saved analytics yet"}</h1>
+        <p>Run analyses to build score trends, keyword coverage, and resume readiness history.</p>
+      </div>
+    </section>
+  );
+}
+
+function SavedReportsPage({ copy, onNavigate }) {
+  return (
+    <section className="dashboard-shell">
+      <div className="dashboard-hero">
+        <p className="eyebrow">{copy.savedReports}</p>
+        <h1>{copy.noReport}</h1>
+        <p>{copy.savedReportsBody}</p>
+        <button className="primary-button primary-button--compact" type="button" onClick={() => onNavigate("analyzer")}>
+          {copy.backToAnalyzer}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function OriginalResumePreview({ copy, resumeFile }) {
+  return (
+    <div className="resume-preview-frame resume-preview-frame--large">
+      <p className="eyebrow">{copy.originalResume}</p>
+      {resumeFile?.previewUrl ? (
+        <iframe title="Original resume" src={resumeFile.previewUrl} />
+      ) : (
+        <div className="resume-preview-empty">{copy.previewUnavailable}</div>
+      )}
+    </div>
+  );
+}
+
+function ResumeImprovementPlanPanel({ copy, report, onClose }) {
+  const recommendations = report?.resumeRecommendations ?? [];
+
+  return (
+    <div className="optimized-preview-card optimized-preview-card--recommendations resume-plan-panel">
+      <div className="recommendation-panel-heading resume-plan-panel__heading">
+        <div>
+          <p className="eyebrow">{copy.sectionWiseChanges}</p>
+          <h2>{report?.targetTitle ?? copy.resumeOptimization}</h2>
+        </div>
+        <button className="secondary-button secondary-button--quiet" type="button" onClick={onClose}>
+          {copy.closeImprovementPlan}
+        </button>
+      </div>
+
+      <p className="resume-plan-panel__intro">{copy.improvementPlanIntro}</p>
+
+      <div className="recommendation-card-list">
+        {recommendations.length ? (
+          recommendations.map((item) => {
+            const priority = item.priority || "Medium";
+            return (
+              <article className={`recommendation-detail-card recommendation-detail-card--${priority.toLowerCase()}`} key={item.id}>
+                <span className="recommendation-priority">{`${copy.priority}: ${priority}`}</span>
+                <strong>{item.section}</strong>
+                <dl>
+                  <div>
+                    <dt>{copy.currentText}</dt>
+                    <dd>{item.currentText || item.currentIssue}</dd>
+                  </div>
+                  <div>
+                    <dt>{copy.currentIssue}</dt>
+                    <dd>{item.currentIssue}</dd>
+                  </div>
+                  <div>
+                    <dt>{copy.improvedVersion}</dt>
+                    <dd>{item.improvedVersion || item.recommendedChange}</dd>
+                  </div>
+                  <div>
+                    <dt>{copy.reason}</dt>
+                    <dd>{item.reason}</dd>
+                  </div>
+                </dl>
+              </article>
+            );
+          })
+        ) : (
+          <p className="resume-plan-empty">{copy.noImprovementRecommendations}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ResumeBuilderPage({
+  copy,
+  resumeFile,
+  resumeBuilder,
+  onBackToAnalyzer,
+  onBackToResults,
+  report,
+}) {
+  return (
+    <section className="results-shell">
+      <article className="resume-upgrade-card resume-improvement-view">
+        <div className="resume-plan-titlebar">
+          <div>
+            <p className="eyebrow">{copy.resumeBuilder}</p>
+            <h1>{copy.resumeImprovementPlan}</h1>
+            <p>{copy.improvementPlanIntro}</p>
+          </div>
+          {report && resumeFile && (
+            <button className="secondary-button secondary-button--quiet" type="button" onClick={onBackToResults}>
+              {copy.closeImprovementPlan}
+            </button>
+          )}
+        </div>
+        {!resumeFile || !report ? (
+          <div className="optimized-preview-card builder-start-card">
+            <p className="eyebrow">{copy.resumeOptimization}</p>
+            <h2>{copy.runAnalysis}</h2>
+            <p>{copy.emptyResultsBody}</p>
+            <button className="primary-button" type="button" onClick={onBackToAnalyzer}>
+              {copy.backToAnalyzer}
+            </button>
+          </div>
+        ) : resumeBuilder.status === "plan" || report ? (
+          <div className="resume-preview-grid resume-preview-grid--comparison resume-improvement-grid">
+            <OriginalResumePreview copy={copy} resumeFile={resumeFile} />
+            <ResumeImprovementPlanPanel copy={copy} report={report} onClose={onBackToResults} />
+          </div>
+        ) : (
+          <div className="optimized-preview-card builder-start-card">
+          <p className="eyebrow">{copy.resumeBuilder}</p>
+            <h2>{copy.runAnalysis}</h2>
+            <p>{copy.improveBody}</p>
+            <button className="primary-button" type="button" onClick={onBackToAnalyzer}>
+              {copy.backToAnalyzer}
+            </button>
+          </div>
+        )}
+      </article>
+    </section>
+  );
+}
+
 function LoadingResults({ copy }) {
   return (
     <section className="results-shell">
@@ -2431,69 +2636,13 @@ function EmptyResults({ copy, onBack }) {
   );
 }
 
-function ResumeUpgradePreview({ resumeUpgrade, resumeFile, copy, onDownloadResume, onDiscardResume }) {
-  const previewUrl = resumeUpgrade.previewUrl || resumeFile?.previewUrl;
-  const appliedLabel =
-    resumeUpgrade.appliedCount > 0
-      ? `${resumeUpgrade.appliedCount} ${copy.appliedEdits}`
-      : copy.originalPreview;
-
-  return (
-    <div className="modified-resume-preview">
-      <div className="modified-resume-preview__header">
-        <div>
-          <p className="eyebrow">{copy.modifiedPreview}</p>
-          <h3>{copy.reviewBeforeDownload}</h3>
-        </div>
-        <span>{appliedLabel}</span>
-      </div>
-
-      <div className="resume-preview-grid">
-        <div className="resume-preview-frame">
-          {previewUrl ? (
-            <iframe title="Modified resume preview" src={previewUrl} />
-          ) : (
-            <div className="resume-preview-empty">{copy.previewUnavailable}</div>
-          )}
-        </div>
-
-        <aside className="edit-plan-card">
-          <p className="eyebrow">{copy.textChanges}</p>
-          <ul>
-            {resumeUpgrade.edits.map((edit) => (
-              <li key={edit.id} className={edit.applied ? "edit-plan-card__item edit-plan-card__item--applied" : "edit-plan-card__item"}>
-                <span>{edit.applied ? copy.applied : copy.recommended}</span>
-                <strong>{edit.title}</strong>
-                <p>{edit.replacement}</p>
-              </li>
-            ))}
-          </ul>
-        </aside>
-      </div>
-
-      <div className="preview-actions">
-        <button className="primary-button" type="button" onClick={onDownloadResume} disabled={!resumeUpgrade.blob}>
-          {copy.downloadModifiedResume}
-        </button>
-        <button className="secondary-button secondary-button--quiet" type="button" onClick={onDiscardResume}>
-          {copy.discardChanges}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function ResultsPage({
   report,
-  resumeFile,
   copy,
-  resumeUpgrade,
   isLoading,
   notice,
   onDownload,
   onChangeResume,
-  onDownloadResume,
-  onDiscardResume,
   onReset,
   onBack,
 }) {
@@ -2531,25 +2680,15 @@ function ResultsPage({
       {notice && <div className="notice-card notice-card--results">{notice}</div>}
 
       <article className="resume-upgrade-card">
-        <div>
-          <p className="eyebrow">{copy.resumeOptimization}</p>
-          <h2>{copy.improveQuestion}</h2>
-          <p>{copy.improveBody}</p>
-        </div>
-
-        {resumeUpgrade.status === "preview" || resumeUpgrade.status === "error" ? (
-          <ResumeUpgradePreview
-            resumeUpgrade={resumeUpgrade}
-            resumeFile={resumeFile}
-            copy={copy}
-            onDownloadResume={onDownloadResume}
-            onDiscardResume={onDiscardResume}
-          />
-        ) : (
+        <div className="build-cta-row">
           <button className="primary-button" type="button" onClick={onChangeResume}>
-            {resumeUpgrade.status === "generating" ? copy.preparingPreview : copy.changeResume}
+            {copy.buildOptimizedResume}
           </button>
-        )}
+          <div className="build-cta-text">
+            <p className="eyebrow">{copy.resumeOptimization}</p>
+            <p className="helper-text">{copy.improveQuestion} {copy.improveBody}</p>
+          </div>
+        </div>
       </article>
 
       <div className="insight-strip">
@@ -2617,32 +2756,42 @@ function ResultsPage({
 
         <article className="report-card report-card--wide">
           <h3>{copy.smartJobRecommendations}</h3>
-          <div className="job-link-grid">
-            {(report.jobRecommendations ?? []).map((job) => (
-              <a key={`${job.platform}-${job.url}`} href={job.url} target="_blank" rel="noreferrer">
-                <span>{job.type ? `${job.platform} / ${job.type}` : job.platform}</span>
-                <strong>{job.title}</strong>
-                <small>{`${job.role ?? report.targetTitle} · ${job.location ?? "Any location"} · ${job.availability ?? "Search link"}`}</small>
-                <p>{job.description}</p>
-              </a>
-            ))}
-          </div>
+          {(report.jobRecommendations ?? []).length ? (
+            <div className="job-link-grid">
+              {(report.jobRecommendations ?? []).map((job) => (
+                <a key={`${job.platform}-${job.url}`} href={job.url} target="_blank" rel="noreferrer">
+                  <span>{job.type ? `${job.platform} / ${job.type}` : job.platform}</span>
+                  <strong>{job.title}</strong>
+                  <small>{`${job.role ?? report.targetTitle} · ${job.location ?? "Selected location"} · ${job.availability ?? "Selected-city search"}`}</small>
+                  <p>{job.description}</p>
+                </a>
+              ))}
+            </div>
+          ) : (
+            <div className="job-empty-state">{copy.noJobsForLocation}</div>
+          )}
         </article>
       </div>
     </section>
   );
 }
 
+function formatLocationSelection(selection) {
+  return selection?.displayName || "";
+}
+
 function App() {
+  const { t, i18n } = useTranslation();
   const [page, setPage] = useState(getInitialPage);
-  const [language, setLanguage] = useState("en");
+  const [toasts, setToasts] = useState([]);
+  const language = i18n.resolvedLanguage || i18n.language || "en";
   const [selectedMode, setSelectedMode] = useState("before");
   const [resumeText, setResumeText] = useState("");
   const [resumeFile, setResumeFile] = useState(null);
   const [resumeStatus, setResumeStatus] = useState("");
   const [isExtracting, setIsExtracting] = useState(false);
   const [jobDescription, setJobDescription] = useState("");
-  const [targetLocation, setTargetLocation] = useState("");
+  const [locationSelection, setLocationSelection] = useState(null);
   const [workPreferences, setWorkPreferences] = useState("");
   const [report, setReport] = useState(null);
   const [notice, setNotice] = useState("");
@@ -2653,22 +2802,42 @@ function App() {
     blob: null,
     edits: [],
     appliedCount: 0,
+    pageCount: 0,
+    resumeLanguage: "en",
   });
-  const copy = useMemo(() => getUiCopy(language), [language]);
-  const displayedReport = useMemo(() => (report ? localizeReport(report, language) : null), [report, language]);
+  const copy = useMemo(() => getUiCopy(language, t), [language, t]);
+  const displayedReport = useMemo(() => (report ? localizeReport(report, t) : null), [report, t]);
+  const targetLocation = useMemo(() => formatLocationSelection(locationSelection), [locationSelection]);
   const resumeReady = resumeText.trim().length >= MINIMUM_CHARACTERS;
   const jobReady = jobDescription.trim().length >= MINIMUM_CHARACTERS;
-  const canAnalyze = resumeReady && jobReady && !isLoading && !isExtracting;
+  const locationReady = Boolean(locationSelection?.city && locationSelection?.displayName);
+  const canAnalyze = resumeReady && jobReady && locationReady && !isLoading && !isExtracting;
   const analyzeButtonText = copy.analyzeResume;
+
+  const pushToast = useCallback((type, title, message) => {
+    const id = crypto.randomUUID();
+    setToasts((items) => {
+      const alreadyVisible = items.some((item) => item.type === type && item.title === title && item.message === message);
+      if (alreadyVisible) return items;
+      return [...items, { id, type, title, message }].slice(-4);
+    });
+    window.setTimeout(() => {
+      setToasts((items) => items.filter((item) => item.id !== id));
+    }, 4200);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((items) => items.filter((item) => item.id !== id));
+  }, []);
 
   const completion = useMemo(() => {
     let score = 0;
-    if (resumeReady) score += 45;
-    if (jobReady) score += 40;
-    if (targetLocation.trim()) score += 10;
+    if (resumeReady) score += 35;
+    if (jobReady) score += 35;
+    if (locationReady) score += 25;
     if (workPreferences.trim()) score += 5;
     return Math.min(score, 100);
-  }, [resumeReady, jobReady, targetLocation, workPreferences]);
+  }, [resumeReady, jobReady, locationReady, workPreferences]);
 
   const payload = useMemo(
     () => ({
@@ -2677,10 +2846,11 @@ function App() {
       resumeFileName: resumeFile?.name ?? "",
       jobDescription,
       targetLocation,
+      targetLocationObject: locationSelection,
       workPreferences,
       language,
     }),
-    [resumeText, resumeFile, jobDescription, targetLocation, workPreferences, language],
+    [resumeText, resumeFile, jobDescription, targetLocation, locationSelection, workPreferences, language],
   );
 
   useEffect(() => {
@@ -2709,18 +2879,33 @@ function App() {
   }, [resumeUpgrade.previewUrl]);
 
   const navigate = (nextPage) => {
-    const path = nextPage === "results" ? "/results" : "/";
+    const path = nextPage === "analyzer" ? "/" : `/${nextPage}`;
     if (window.location.pathname !== path) {
       window.history.pushState({}, "", path);
     }
     setPage(nextPage);
   };
 
+  const resetResumeBuilder = () => {
+    setResumeUpgrade((current) => {
+      if (current.previewUrl) URL.revokeObjectURL(current.previewUrl);
+      return {
+        status: "idle",
+        previewUrl: "",
+        blob: null,
+        edits: [],
+        appliedCount: 0,
+        pageCount: 0,
+        resumeLanguage: "en",
+      };
+    });
+  };
+
   const handleModeSelect = (modeId) => {
     const mode = modes.find((item) => item.id === modeId);
     setSelectedMode(mode?.id ?? "before");
     const modeTitle = copy[`mode_${modeId}_title`] ?? mode?.title ?? "Analysis";
-    setNotice(`${modeTitle} selected.`);
+    setNotice(t("status.modeSelected", { mode: modeTitle, defaultValue: `${modeTitle} selected.`, fallbackLng: false }));
   };
 
   const handleResumeUpload = async (event) => {
@@ -2731,34 +2916,55 @@ function App() {
     if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
       setResumeFile(null);
       setResumeText("");
-      setResumeStatus("Please upload a PDF resume.");
+      setResumeStatus(t("status.uploadPdfOnly", { defaultValue: "Please upload a PDF resume.", fallbackLng: false }));
       return;
     }
 
     setIsExtracting(true);
     setResumeFile({ name: file.name, size: file.size, file, previewUrl: URL.createObjectURL(file) });
     setResumeText("");
-    setResumeStatus("Reading resume text from PDF...");
-    setResumeUpgrade({ status: "idle", previewUrl: "", blob: null, edits: [], appliedCount: 0 });
+    setResumeStatus(t("status.readingPdf", { defaultValue: "Reading resume text from PDF...", fallbackLng: false }));
+    resetResumeBuilder();
 
     try {
       const extractedText = await extractPdfText(file);
       setResumeText(extractedText);
 
       if (extractedText.trim().length >= MINIMUM_CHARACTERS) {
-        setResumeStatus(`${getWordCount(extractedText)} words extracted from ${file.name}.`);
-        setNotice("Resume PDF uploaded successfully.");
+        setResumeStatus(
+          t("status.wordsExtractedFrom", {
+            count: getWordCount(extractedText),
+            file: file.name,
+            defaultValue: `${getWordCount(extractedText)} words extracted from ${file.name}.`,
+            fallbackLng: false,
+          }),
+        );
+        setNotice(t("status.resumeUploaded", { defaultValue: "Resume PDF uploaded successfully.", fallbackLng: false }));
       } else {
         setResumeStatus(
-          "I could not read enough text from this PDF. Try a text-based PDF instead of a scanned image PDF.",
+          t("status.notEnoughText", {
+            defaultValue:
+              "I could not read enough text from this PDF. Try a text-based PDF instead of a scanned image PDF.",
+            fallbackLng: false,
+          }),
         );
-        setNotice("The PDF uploaded, but not enough readable text was found.");
+        setNotice(
+          t("status.pdfUploadedNotEnough", {
+            defaultValue: "The PDF uploaded, but not enough readable text was found.",
+            fallbackLng: false,
+          }),
+        );
       }
     } catch (error) {
       console.error("PDF extraction failed:", error);
       setResumeText("");
-      setResumeStatus("This PDF could not be read. Please upload a text-based PDF resume.");
-      setNotice("Resume upload failed. Please try another PDF.");
+      setResumeStatus(
+        t("status.resumeReadFailed", {
+          defaultValue: "This PDF could not be read. Please upload a text-based PDF resume.",
+          fallbackLng: false,
+        }),
+      );
+      setNotice(t("status.uploadFailed", { defaultValue: "Resume upload failed. Please try another PDF.", fallbackLng: false }));
     } finally {
       setIsExtracting(false);
     }
@@ -2768,8 +2974,8 @@ function App() {
     setResumeFile(null);
     setResumeText("");
     setResumeStatus("");
-    setResumeUpgrade({ status: "idle", previewUrl: "", blob: null, edits: [], appliedCount: 0 });
-    setNotice("Resume PDF removed.");
+    resetResumeBuilder();
+    setNotice(t("status.resumeRemoved", { defaultValue: "Resume PDF removed.", fallbackLng: false }));
   };
 
   const handleClearAll = () => {
@@ -2777,46 +2983,70 @@ function App() {
     setResumeText("");
     setResumeStatus("");
     setJobDescription("");
-    setTargetLocation("");
+    setLocationSelection(null);
     setWorkPreferences("");
     setReport(null);
-    setResumeUpgrade({ status: "idle", previewUrl: "", blob: null, edits: [], appliedCount: 0 });
-    setNotice("Form cleared. Upload your resume PDF and add the job description to start again.");
+    resetResumeBuilder();
+    setNotice(
+      t("status.formCleared", {
+        defaultValue: "Form cleared. Upload your resume PDF, add the job description, and select a city to start again.",
+        fallbackLng: false,
+      }),
+    );
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (!canAnalyze) {
-      setNotice("Upload a readable PDF resume and add at least 60 characters of job description.");
+      const message = !locationReady
+        ? t("status.locationRequired", {
+            defaultValue: "Select the job city from the location suggestions before analyzing.",
+            fallbackLng: false,
+          })
+        : t("status.needMaterials", {
+            defaultValue: "Upload a readable PDF resume, add at least 60 characters of job description, and select a job city.",
+            fallbackLng: false,
+          });
+      setNotice(message);
+      pushToast("error", copy.analyzeResume, message);
       return;
     }
 
     setIsLoading(true);
     setNotice("");
     setReport(null);
-    setResumeUpgrade({ status: "idle", previewUrl: "", blob: null, edits: [], appliedCount: 0 });
+    resetResumeBuilder();
     navigate("results");
 
     const localReport = createReport(payload);
 
     try {
-      const response = await axios.post("http://localhost:8000/analyze", payload);
+      const response = await axios.post(`${API_BASE_URL}/api/analyze`, payload);
       const analysis = response.data.analysis ?? localReport;
-      setReport({
+      const nextReport = {
         ...analysis,
         jobRecommendations: analysis.jobRecommendations?.length
           ? analysis.jobRecommendations
           : createJobRecommendations({
               jobDescription,
               targetLocation,
+              targetLocationObject: locationSelection,
               workPreferences,
             }),
-      });
-      setNotice("Analysis complete.");
+      };
+      setReport(nextReport);
+      const message = t("status.analysisComplete", { defaultValue: "Analysis complete.", fallbackLng: false });
+      setNotice(message);
+      pushToast("success", copy.analysisResults, message);
     } catch (error) {
       console.error("Error:", error);
       setReport(localReport);
-      setNotice("Backend is not reachable, so I generated the analysis in the frontend.");
+      const message = t("status.backendFallback", {
+        defaultValue: "Backend is not reachable, so I generated the analysis in the frontend.",
+        fallbackLng: false,
+      });
+      setNotice(message);
+      pushToast("error", copy.analysisResults, message);
     } finally {
       setIsLoading(false);
     }
@@ -2825,61 +3055,19 @@ function App() {
   const handleDownload = () => {
     if (!report) return;
 
-    const blob = createReportPdfBlob(localizeReport(report, language), copy);
+    const blob = createReportPdfBlob(localizeReport(report, t), copy);
     downloadBlob(blob, `resume-analysis-report-${new Date().toISOString().slice(0, 10)}.pdf`);
-    setNotice("PDF report downloaded.");
+    setNotice(t("status.reportDownloaded", { defaultValue: "PDF report downloaded.", fallbackLng: false }));
   };
 
-  const handleChangeResume = async () => {
-    if (!report || !resumeFile?.file) return;
-
-    setResumeUpgrade({ status: "generating", previewUrl: "", blob: null, edits: [], appliedCount: 0 });
-    setNotice("Preparing a layout-preserving resume preview from your uploaded PDF...");
-
-    try {
-      const modifiedResume = await createLayoutPreservingResumePdf({
-        file: resumeFile.file,
-        report,
-        resumeText,
-      });
-      const previewUrl = modifiedResume.appliedCount ? URL.createObjectURL(modifiedResume.blob) : "";
-
-      setResumeUpgrade({
-        status: modifiedResume.appliedCount ? "preview" : "error",
-        previewUrl,
-        blob: modifiedResume.appliedCount ? modifiedResume.blob : null,
-        edits: modifiedResume.edits,
-        appliedCount: modifiedResume.appliedCount,
-      });
-      setNotice(
-        modifiedResume.appliedCount
-          ? "Modified resume preview is ready. Review it before downloading."
-          : "Preview is ready, but this PDF did not expose editable text anchors. Review the recommended text changes carefully.",
-      );
-    } catch (error) {
-      console.error("Resume preview failed:", error);
-      setResumeUpgrade({
-        status: "error",
-        previewUrl: "",
-        blob: null,
-        edits: buildResumeEditPlan(report, resumeText, detectResumeLanguage(resumeText)),
-        appliedCount: 0,
-      });
-      setNotice("I could not safely modify this PDF. The original resume preview is shown with the recommended text changes.");
-    }
-  };
-
-  const handleDownloadResume = () => {
-    if (!resumeUpgrade.blob) return;
-
-    const baseName = (resumeFile?.name ?? "resume.pdf").replace(/\.pdf$/i, "");
-    downloadBlob(resumeUpgrade.blob, `${baseName}-modified-${new Date().toISOString().slice(0, 10)}.pdf`);
-    setNotice("Modified resume PDF downloaded.");
-  };
-
-  const handleDiscardResume = () => {
-    setResumeUpgrade({ status: "idle", previewUrl: "", blob: null, edits: [], appliedCount: 0 });
-    setNotice("Modified resume changes discarded.");
+  const handleChangeResume = () => {
+    if (!report || !resumeText) return;
+    setResumeUpgrade((current) => {
+      if (current.previewUrl) URL.revokeObjectURL(current.previewUrl);
+      return { ...current, status: "plan", previewUrl: "", blob: null, appliedCount: 0 };
+    });
+    navigate("resume-builder");
+    setNotice(copy.improvementPlanReady);
   };
 
   const handleReset = () => {
@@ -2894,22 +3082,43 @@ function App() {
         page={page}
         language={language}
         copy={copy}
-        onLanguageChange={setLanguage}
-        onNavigateHome={() => navigate("analyzer")}
+        onLanguageChange={(nextLanguage) => {
+          i18n.changeLanguage(nextLanguage);
+          setNotice(
+            t("status.languageChanged", {
+              language: languageOptions.find((option) => option.id === nextLanguage)?.label ?? nextLanguage,
+              defaultValue: "Language changed.",
+              lng: nextLanguage,
+              fallbackLng: false,
+            }),
+          );
+        }}
+        onNavigate={navigate}
       />
 
-      {page === "results" ? (
+      {page === "dashboard" ? (
+        <DashboardPage copy={copy} onNavigate={navigate} />
+      ) : page === "analytics" ? (
+        <AnalyticsPage copy={copy} report={displayedReport} />
+      ) : page === "saved-reports" ? (
+        <SavedReportsPage copy={copy} onNavigate={navigate} />
+      ) : page === "resume-builder" ? (
+        <ResumeBuilderPage
+          copy={copy}
+          resumeFile={resumeFile}
+          resumeBuilder={resumeUpgrade}
+          onBackToAnalyzer={() => navigate("analyzer")}
+          onBackToResults={() => navigate("results")}
+          report={displayedReport}
+        />
+      ) : page === "results" ? (
         <ResultsPage
           report={displayedReport}
-          resumeFile={resumeFile}
           copy={copy}
-          resumeUpgrade={resumeUpgrade}
           isLoading={isLoading}
           notice={notice}
           onDownload={handleDownload}
           onChangeResume={handleChangeResume}
-          onDownloadResume={handleDownloadResume}
-          onDiscardResume={handleDiscardResume}
           onReset={handleReset}
           onBack={() => navigate("analyzer")}
         />
@@ -2922,6 +3131,7 @@ function App() {
           isExtracting={isExtracting}
           jobDescription={jobDescription}
           targetLocation={targetLocation}
+          locationSelection={locationSelection}
           workPreferences={workPreferences}
           completion={completion}
           canAnalyze={canAnalyze}
@@ -2933,13 +3143,14 @@ function App() {
           onResumeUpload={handleResumeUpload}
           onRemoveResume={handleRemoveResume}
           onSetJobDescription={setJobDescription}
-          onSetTargetLocation={setTargetLocation}
+          onSetLocationSelection={setLocationSelection}
           onSetWorkPreferences={setWorkPreferences}
           onClearAll={handleClearAll}
           onSubmit={handleSubmit}
           onNotice={setNotice}
         />
       )}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </main>
   );
 }
